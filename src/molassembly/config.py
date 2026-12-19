@@ -81,6 +81,9 @@ class AssessConfig:
     double_planarity_max: float = 10.0       # sp² 碳局部键角和偏离 360° 的警告阈值
     junction_dihedral_max: float = 75.0      # 芳环-芳环连接二面角上限（度）
 
+    min_pi_fraction: float = 0.0  # 最大连续共轭子图占重原子比例，低于该值警告
+    min_pi_atoms: int = 0         # 最大连续共轭子图原子数下限
+
     # -- 可合成性 ----------------------------------------------------------
     max_sascore: float = 6.5             # SAscore 超过则 warn/reject
     reject_sascore: float = 8.5          # 超过则硬性 reject
@@ -128,6 +131,8 @@ class CoreSpec:
     joins: list[tuple[int, int]] = field(default_factory=list)
     join_bond_type: int = 0
     open_sites: list[int] | None = None
+    edges: list[dict] = field(default_factory=list)  # 显式非线性装配，配合 layers=0
+    reaction_templates: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -288,6 +293,8 @@ def core_spec_from_dict(data: dict[str, Any] | None) -> CoreSpec:
     data = data or {}
     cfg = CoreSpec(
         core_id=str(data.get("core_id", "core")),
+        edges=list(data.get("edges") or []),
+        reaction_templates=dict(data.get("reaction_templates") or {}),
         units=[str(x) for x in data.get("units", [])],
         joins=[tuple(int(y) for y in j) for j in data.get("joins", [])],  # type: ignore[misc]
         join_bond_type=int(data.get("join_bond_type", 0) or 0),

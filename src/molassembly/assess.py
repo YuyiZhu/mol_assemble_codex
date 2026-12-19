@@ -104,6 +104,7 @@ _MAJOR_FLAGS: frozenset[str] = frozenset(
         "JUNCTION_TWIST",
         "JUNCTION_ANGLE",
         "DOUBLE_NONPLANAR",
+        "SHORT_PI_PATH",
         "RELAX_FAILED",
         "HIGH_SA",
         "PAINS",
@@ -316,6 +317,8 @@ def _run_assessment(
     _check_atoms(work, cfg, result)
     _check_connectivity(work, result)
     _apply_molecular_metrics(work, result)
+    if sanitized:
+        _pi_metrics(work, cfg, result)
 
     junction_info: dict[str, Any] = {
         "valid": False,
@@ -1115,6 +1118,32 @@ def _junction_dihedral(
     cosine = abs(float(np.dot(normal_first, normal_second)))
     cosine = max(0.0, min(1.0, cosine))
     return math.degrees(math.acos(cosine))
+
+
+def _pi_metrics(work, cfg, result):
+    """Size of the largest connected set of RDKit conjugated/aromatic bonds."""
+    adjacency = {}
+    for bond in work.GetBonds():
+        if bond.GetIsAromatic() or bond.GetIsConjugated():
+            i, j = bond.GetBeginAtomIdx(), bond.GetEndAtomIdx()
+            adjacency.setdefault(i, set()).add(j)
+            adjacency.setdefault(j, set()).add(i)
+    remaining = set(adjacency)
+    largest = 0
+    while remaining:
+        todo = [remaining.pop()]
+        size = 0
+        while todo:
+            size += 1
+            neighbors = adjacency[todo.pop()] & remaining
+            remaining.difference_update(neighbors)
+            todo.extend(neighbors)
+        largest = max(largest, size)
+    fraction = largest / max(work.GetNumHeavyAtoms(), 1)
+    result.metrics["largest_pi_atoms"] = largest
+    result.metrics["pi_fraction"] = fraction
+    if largest < cfg.min_pi_atoms or fraction < cfg.min_pi_fraction:
+        _add_flag(result, "SHORT_PI_PATH")
 
 
 def _check_alkene_geometry(work, cfg, coords, result):

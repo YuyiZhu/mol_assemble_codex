@@ -71,6 +71,7 @@ class CoreBuildResult:
     n_atoms: int = 0
     n_heavy_atoms: int = 0
     join_junction: JunctionInfo | None = None
+    explicit_junctions: list[list[int]] = field(default_factory=list)
     error: str = ""
 
 
@@ -110,6 +111,9 @@ def build_core(
         units = list(core.units)
         if not units:
             raise ValueError("core.units 为空")
+        if core.edges:
+            from . import topology
+            return topology.build(core, library, splice_config or SpliceConfig())
         if len(units) > 2:
             raise ValueError(f"core 最多支持 2 个片段，当前 {len(units)} 个")
         frags = [library.get(uid) for uid in units]
@@ -385,6 +389,14 @@ class ReplayResult:
     error: str = ""
 
 
+def _restore_core(seed, library, splice_config=None):
+    from .config import core_spec_from_dict, splice_config_from_dict
+
+    # Ordinary seed.open_sites contains resolved atom/H indices, not site ordinals.
+    spec = core_spec_from_dict({**seed, "open_sites": None})
+    return build_core(spec, library, splice_config or splice_config_from_dict(seed.get("splice")))
+
+
 def replay_product(
     db: "Database",
     library: FragmentLibrary,
@@ -408,12 +420,7 @@ def replay_product(
         if root.kind != Kind.CORE.value:
             raise ValueError(f"装配链根节点不是核心（kind={root.kind}）")
         seed = json.loads(root.seed_json or "{}")
-        core = CoreSpec(
-            core_id=str(seed.get("core_id", "core")),
-            units=[str(u) for u in seed.get("units", [])],
-            joins=[tuple(int(v) for v in j) for j in seed.get("joins", [])],
-        )
-        built = build_core(core, library, splice_config)
+        built = _restore_core(seed, library, splice_config)
         if not built.ok or built.mol is None:
             raise ValueError(f"核心重建失败：{built.error}")
         cur_mol = built.mol
@@ -514,15 +521,7 @@ def verify_provenance(db: "Database", library: FragmentLibrary, product_id: int)
         chain = db.get_ancestors(int(product_id)) + [target]
         root = chain[0]
         seed = json.loads(root.seed_json or "{}")
-        built = build_core(
-            CoreSpec(
-                core_id=str(seed.get("core_id", "core")),
-                units=[str(u) for u in seed.get("units", [])],
-                joins=[tuple(int(v) for v in j) for j in seed.get("joins", [])],
-                join_bond_type=int(seed.get("join_bond_type", 0) or 0),
-            ),
-            library,
-        )
+        built = _restore_core(seed, library)
         if not built.ok or built.mol is None:
             raise ValueError(f"核心重建失败：{built.error}")
         cur_mol = built.mol

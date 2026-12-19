@@ -745,7 +745,7 @@ def _assess_states(
                 "junctions": state.get("junctions", []),
                 "context": {
                     "layer": int(state["layer"]),
-                    "n_fragments": len({s.fragment_id for s in atom_sources_from_json(state["sources_rle"])}),
+                    "n_fragments": state.get("n_instances", len(state.get("junctions", [])) + 1),
                     "bond_type": int(state["bond_type"]),
                 },
             }
@@ -1233,6 +1233,7 @@ def run_assembly(
                     "bond_type": seed.join_junction.bond_type if seed.join_junction else 0,
                     "junction_atoms": [],
                     "junctions": selection.seed_junctions(seed),
+                    "n_instances": len(seed.seed_fragment_ids),
                 }
             ]
 

@@ -34,6 +34,13 @@ def balanced(items: Iterable[T], key: Callable[[T], str], strategy: str) -> list
 
 
 def validate(cfg: AssemblyConfig) -> None:
+    if not 0 <= cfg.assess.min_pi_fraction <= 1 or cfg.assess.min_pi_atoms < 0:
+        raise ValueError("min_pi_fraction 要在 0 到 1 之间，min_pi_atoms 不能为负")
+    if cfg.core.edges and (cfg.layers != 0 or cfg.symmetric or cfg.layer_rules):
+        raise ValueError("显式 core.edges 要求 layers=0, symmetric=false 且不使用 layer_rules")
+    if cfg.core.edges and any(f.enabled for f in (
+            cfg.xtb_filter, cfg.ff_filter, cfg.core_ff_filter, cfg.core_xtb_filter)):
+        raise ValueError("显式 core.edges 统一在整图嵌入后做力场优化，不支持逐步过滤器")
     if cfg.sampling_strategy not in ("stratified", "ordered"):
         raise ValueError("sampling_strategy 应为 stratified 或 ordered")
     if cfg.growth_site_strategy not in ("first", "farthest", "all"):
@@ -63,6 +70,8 @@ def extend_junctions(previous, splice):
 
 
 def seed_junctions(seed):
+    if seed.explicit_junctions:
+        return seed.explicit_junctions
     j = seed.join_junction
     return [[j.parent_atom, j.fragment_atom]] if j else []
 
