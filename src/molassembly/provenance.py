@@ -22,7 +22,7 @@ from rdkit import Chem
 from rdkit.Chem import rdDepictor
 from rdkit.Chem.Draw import rdMolDraw2D
 
-from . import chem
+from . import chem, stereo
 from .config import CoreSpec, SpliceConfig
 from .fragments import FragmentLibrary
 from .models import (
@@ -426,6 +426,7 @@ def replay_product(
         for node in chain[1:]:
             if node.fragment_id is None:
                 # identity 节点（layers=0：核心本身作为最终产物）：分子不变，仅校验身份/来源
+                cur_mol = stereo.replay(cur_mol, node.seed_json)
                 cur_inchi = str(chem.mol_properties(cur_mol)["inchi_key"])
                 if verify and node.inchi_key and cur_inchi != node.inchi_key:
                     raise ValueError(f"节点 #{node.product_id} identity 回放 InChIKey 不一致")
@@ -441,6 +442,9 @@ def replay_product(
                 cur_mol, parent_site, frag_mol, fragment_site,
                 splice_config or SpliceConfig(),
             )
+            if splice.ok and splice.mol is not None and node.seed_json:
+                splice.mol = stereo.replay(splice.mol, node.seed_json)
+                splice.inchi_key = str(chem.mol_properties(splice.mol)["inchi_key"])
             step_ok = bool(splice.ok)
             step_info = _replay_step_dict(
                 node,
@@ -529,15 +533,22 @@ def verify_provenance(db: "Database", library: FragmentLibrary, product_id: int)
         # 回放必须先模拟这一序列化边界，否则父分子的显式立体标签与组装时不同，
         # 会在"新生成的手性中心"上产生 InChIKey 差异（见 test_provenance 回放用例）。
         cur_mol = chem.load_molblock(chem.mol_to_molblock(cur_mol))
-        if root.atom_sources and len(root.atom_sources) == len(cur_sources):
+        if len(root.atom_sources) != len(cur_sources):
+            report["errors"].append("atom source count mismatch")
+        else:
             if [(a.fragment_id, a.frag_atom_idx) for a in root.atom_sources] != [
                 (a.fragment_id, a.frag_atom_idx) for a in cur_sources
             ]:
                 report["errors"].append(f"core #{root.product_id}: atom sources mismatch")
         for node in chain[1:]:
             if node.fragment_id is None:
-                # identity 节点：分子不变，校验来源一致
-                if node.atom_sources and len(node.atom_sources) == len(cur_sources):
+                cur_mol = stereo.replay(cur_mol, node.seed_json)
+                if node.inchi_key and chem.mol_properties(cur_mol)["inchi_key"] != node.inchi_key:
+                    report["errors"].append(f"node #{node.product_id}: identity mismatch")
+                # An identity node may resolve unspecified alkene stereochemistry.
+                if len(node.atom_sources) != len(cur_sources):
+                    report["errors"].append("atom source count mismatch")
+                else:
                     if [(a.fragment_id, a.frag_atom_idx) for a in node.atom_sources] != [
                         (a.fragment_id, a.frag_atom_idx) for a in cur_sources
                     ]:
@@ -554,18 +565,25 @@ def verify_provenance(db: "Database", library: FragmentLibrary, product_id: int)
                 report["errors"].append(f"node #{node.product_id}: replay splice failed: {splice.error}")
                 report["ok"] = False
                 return report
-            cur_mol = splice.mol
+            cur_mol = stereo.replay(splice.mol, node.seed_json)
+            if node.seed_json:
+                splice.inchi_key = str(chem.mol_properties(cur_mol)["inchi_key"])
             cur_sources = merge_atom_sources(cur_sources, str(node.fragment_id), splice)
             if node.inchi_key and splice.inchi_key != node.inchi_key:
                 report["errors"].append(f"node #{node.product_id}: InChIKey mismatch")
             # 中间节点会再次作为下一层 arm 的父分子跨进程传递，同样需要 molblock 往返
-            cur_mol = chem.load_molblock(chem.mol_to_molblock(cur_mol))
-            if node.atom_sources and len(node.atom_sources) == len(cur_sources):
+            if node.kind != Kind.PRODUCT.value:
+                cur_mol = chem.load_molblock(chem.mol_to_molblock(cur_mol))
+            if len(node.atom_sources) != len(cur_sources):
+                report["errors"].append("atom source count mismatch")
+            else:
                 if [(a.fragment_id, a.frag_atom_idx) for a in node.atom_sources] != [
                     (a.fragment_id, a.frag_atom_idx) for a in cur_sources
                 ]:
                     report["errors"].append(f"node #{node.product_id}: atom sources mismatch")
         report["final_inchi_key"] = chem.mol_properties(cur_mol)["inchi_key"]
+        if target.inchi_key and report["final_inchi_key"] != target.inchi_key:
+            report["errors"].append("final InChIKey mismatch")
         report["n_atoms"] = cur_mol.GetNumAtoms()
         report["ok"] = not report["errors"]
         return report

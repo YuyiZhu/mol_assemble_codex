@@ -77,6 +77,7 @@ class AssessConfig:
     # -- 平面性 ------------------------------------------------------------
     aromatic_ring_rmsd_max: float = 0.12     # Å，芳香环平面性
     plane_tolerance: float = 0.25            # Å，整分子平面性统计用
+    double_planarity_max: float = 10.0       # sp² 碳局部键角和偏离 360° 的警告阈值
     junction_dihedral_max: float = 75.0      # 芳环-芳环连接二面角上限（度）
 
     # -- 可合成性 ----------------------------------------------------------
@@ -169,6 +170,10 @@ class AssemblyConfig:
     min_inner_sites: int = 2             # 内层片段至少需要的潜在位点数量
     allow_terminal_monotopic: bool = True   # 最外层允许只有 1 个位点的片段
     growth_site_strategy: str = "farthest"  # farthest(拓扑最远) | first | all
+    enumerate_ez: bool = True             # 终产物中可指定、尚未定义的非环双键
+    max_stereoisomers: int = 16           # 每条装配路径最多尝试的 E/Z 赋值数
+    max_conformers_per_product: int = 4   # 同一图保留的装配路径/构象数
+    sampling_strategy: str = "stratified"  # stratified | ordered
     max_products: int | None = None      # 最终产物数量上限（达到即停止）
     max_states_per_layer: int | None = None  # 每层中间态上限（防爆炸）
     dedupe_against_db: bool = True       # 最终产物与 DB 已有分子去重
@@ -308,7 +313,8 @@ def ff_filter_config_from_dict(data: dict[str, Any] | None) -> FfFilterConfig:
 def assembly_config_from_dict(data: dict[str, Any]) -> AssemblyConfig:
     cfg = AssemblyConfig()
     for k in ("layers", "min_inner_sites", "allow_terminal_monotopic",
-              "growth_site_strategy", "max_products",
+              "growth_site_strategy", "max_products", "enumerate_ez", "max_stereoisomers",
+              "max_conformers_per_product", "sampling_strategy",
               "max_states_per_layer", "dedupe_against_db", "assess_intermediates", "symmetric",
               "store_rejected", "store_intermediates", "n_workers", "chunk_size",
               "run_id", "fragment_ids", "verify_3d_c2", "c2_3d_tolerance"):

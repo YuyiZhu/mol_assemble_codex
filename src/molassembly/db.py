@@ -28,7 +28,7 @@
 
 Schema 与迁移
 -------------
-* 版本号存于 ``PRAGMA user_version``（当前为 :data:`SCHEMA_VERSION`，值为 2；v2 新增片段导入状态表）。
+* 版本号存于 ``PRAGMA user_version``（当前为 :data:`SCHEMA_VERSION`，值为 3，按运行去重并保留候选构象）。
 * ``create=True``（默认）幂等建表/建索引，已有数据库直接复用（不会清空数据）；
   ``create=False`` 要求文件已存在且 schema 版本匹配，否则抛异常。
 * 表：``runs`` / ``fragments`` / ``products`` / ``fragment_ingest_rows``（片段 CSV 导入状态机）；``products`` 上按
@@ -87,7 +87,7 @@ from .models import (
 # --------------------------------------------------------------------------- #
 # 常量
 # --------------------------------------------------------------------------- #
-SCHEMA_VERSION: int = 2
+SCHEMA_VERSION: int = 3
 """当前数据库 schema 版本（存于 ``PRAGMA user_version``）。"""
 
 _IN_CHUNK_SIZE: int = 500
@@ -136,14 +136,14 @@ _PRODUCT_COLUMNS: tuple[str, ...] = (
 _INSERT_PRODUCT_SQL: str = (
     f"INSERT INTO {_PRODUCT_TABLE} ({', '.join(_PRODUCT_COLUMNS)}) "
     f"VALUES ({', '.join(':' + col for col in _PRODUCT_COLUMNS)}) "
-    f"ON CONFLICT(inchi_key) WHERE kind = '{_FINAL_KIND}' DO NOTHING"
+    f"ON CONFLICT(run_id, inchi_key) WHERE kind = '{_FINAL_KIND}' AND status <> 'reject' DO NOTHING"
 )
 
 #: 显式指定 product_id 的插入语句（replay / 导入时保留原 id 用）。
 _INSERT_PRODUCT_WITH_ID_SQL: str = (
     f"INSERT INTO {_PRODUCT_TABLE} (product_id, {', '.join(_PRODUCT_COLUMNS)}) "
     f"VALUES (:product_id, {', '.join(':' + col for col in _PRODUCT_COLUMNS)}) "
-    f"ON CONFLICT(inchi_key) WHERE kind = '{_FINAL_KIND}' DO NOTHING"
+    f"ON CONFLICT(run_id, inchi_key) WHERE kind = '{_FINAL_KIND}' AND status <> 'reject' DO NOTHING"
 )
 
 #: products 过滤参数白名单（``None`` 值表示不过滤）。
@@ -304,10 +304,22 @@ _SCHEMA_SQL: tuple[str, ...] = (
         FOREIGN KEY (parent_id) REFERENCES products (product_id)
     )
     """,
-    # 只有最终产物参与全局 InChIKey 去重（部分唯一索引）。
+    # 同一 run 内的合格产物唯一。跨 run 由写事务中的显式查询控制。
     """
     CREATE UNIQUE INDEX IF NOT EXISTS ux_products_final_inchi
-        ON products (inchi_key) WHERE kind = 'product'
+        ON products (run_id, inchi_key) WHERE kind = 'product' AND status <> 'reject'
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_products_inchi ON products (inchi_key)",
+    """
+    CREATE TABLE IF NOT EXISTS conformers (
+        product_id INTEGER NOT NULL REFERENCES products(product_id) ON DELETE CASCADE,
+        ordinal INTEGER NOT NULL,
+        route_json TEXT NOT NULL,
+        molblock TEXT NOT NULL,
+        status TEXT NOT NULL,
+        score_total REAL NOT NULL,
+        PRIMARY KEY(product_id, ordinal)
+    )
     """,
     "CREATE INDEX IF NOT EXISTS idx_products_kind ON products (kind)",
     "CREATE INDEX IF NOT EXISTS idx_products_layer ON products (layer)",
@@ -575,6 +587,7 @@ class Database:
                 self._init_schema()
             else:
                 self._verify_schema()
+            self._version = int(conn.execute("PRAGMA user_version").fetchone()[0])
         except BaseException:
             self._closed = True
             if conn is not None:
@@ -609,11 +622,13 @@ class Database:
                 f"数据库 schema 版本 {version} 高于当前代码支持的 {SCHEMA_VERSION}，"
                 f"请升级 molassembly: {self.path}"
             )
-        with self.transaction():
+        with self.transaction(immediate=True):
+            if version < 3:
+                conn.execute("DROP INDEX IF EXISTS ux_products_final_inchi")
             for statement in _SCHEMA_SQL:
                 conn.execute(statement)
-        if version < SCHEMA_VERSION:
-            conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+            if version < SCHEMA_VERSION:
+                conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def _verify_schema(self) -> None:
         """``create=False`` 时校验数据库已初始化且表齐全。"""
@@ -666,7 +681,7 @@ class Database:
         self.close()
 
     @contextmanager
-    def transaction(self) -> Iterator["Database"]:
+    def transaction(self, *, immediate: bool = False) -> Iterator["Database"]:
         """批量写事务上下文：正常退出 COMMIT，异常 ROLLBACK。
 
         可通过事务嵌套（如 :meth:`insert_products` 被外层 ``with db.transaction()`` 包住），
@@ -687,7 +702,7 @@ class Database:
             else:
                 conn.execute(f"RELEASE {name}")
             return
-        conn.execute("BEGIN")
+        conn.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
         try:
             yield self
         except BaseException:
@@ -1059,6 +1074,9 @@ class Database:
     def _insert_product_row(self, rec: ProductRecord) -> int | None:
         """内部单行插入（调用方负责事务）；重复最终产物返回 ``None``。"""
         conn = self._c()
+        if self._version < SCHEMA_VERSION:
+            self._init_schema()
+            self._version = SCHEMA_VERSION
         row = product_to_row(rec)
         params: dict[str, Any] = {column: row[column] for column in _PRODUCT_COLUMNS}
         # 空 inchi_key 存 NULL：SQLite 的 UNIQUE 索引认为多个 NULL 互不冲突。
@@ -1077,6 +1095,22 @@ class Database:
     # ------------------------------------------------------------------ #
     # products：读取 / 查询
     # ------------------------------------------------------------------ #
+    def add_conformers(self, product_id: int, records: list[dict]) -> None:
+        """Save scored alternatives. Ordinal zero is the selected input geometry."""
+        self._c().executemany(
+            "INSERT INTO conformers VALUES (?, ?, ?, ?, ?, ?)",
+            [(product_id, n, _json_dumps(r["route"]), r["molblock"], r["status"], r["score"])
+             for n, r in enumerate(records)],
+        )
+
+    def list_conformers(self, product_id: int) -> list[dict]:
+        if self._version < 3:
+            return []
+        rows = self._c().execute(
+            "SELECT * FROM conformers WHERE product_id=? ORDER BY ordinal", (product_id,)
+        )
+        return [{**dict(row), "route": json.loads(row["route_json"])} for row in rows]
+
     def get_product(self, product_id: int) -> ProductRecord | None:
         """按 product_id 读取节点，不存在返回 ``None``。"""
         row = self._c().execute(
@@ -1098,7 +1132,7 @@ class Database:
         sql = (
             "SELECT * FROM products WHERE "
             + " AND ".join(clauses)
-            + " ORDER BY product_id ASC LIMIT 1"
+            + " ORDER BY (status = 'reject'), product_id ASC LIMIT 1"
         )
         row = self._c().execute(sql, params).fetchone()
         return None if row is None else product_from_row(row)
@@ -1110,7 +1144,7 @@ class Database:
         return self.get_product_by_inchi_key(inchi_key, kind=kind) is not None
 
     def existing_inchi_keys(
-        self, keys: Iterable[str], *, kind: str | Kind | None = _FINAL_KIND
+        self, keys: Iterable[str], *, kind: str | Kind | None = _FINAL_KIND, accepted_only: bool = False
     ) -> set[str]:
         """批量判断哪些 InChIKey 已存在（分块 IN 查询，默认只看最终产物）。
 
@@ -1126,6 +1160,8 @@ class Database:
         if kind is not None:
             kind_clause = " AND kind = ?"
             kind_params = [_enum_value(kind)]
+        if accepted_only:
+            kind_clause += " AND status <> 'reject'"
         chunk_size = max(1, int(_IN_CHUNK_SIZE))
         for start in range(0, len(unique_keys), chunk_size):
             chunk = unique_keys[start : start + chunk_size]
@@ -1142,7 +1178,7 @@ class Database:
         return found
 
     def existing_smiles(
-        self, smiles_keys: Iterable[str], *, kind: str | Kind | None = _FINAL_KIND
+        self, smiles_keys: Iterable[str], *, kind: str | Kind | None = _FINAL_KIND, accepted_only: bool = False
     ) -> set[str]:
         """批量判断哪些 canonical SMILES 已存在（分块 IN 查询，默认只看最终产物）。
 
@@ -1160,6 +1196,8 @@ class Database:
         if kind is not None:
             kind_clause = " AND kind = ?"
             kind_params = [_enum_value(kind)]
+        if accepted_only:
+            kind_clause += " AND status <> 'reject'"
         chunk_size = max(1, int(_IN_CHUNK_SIZE))
         for start in range(0, len(unique_keys), chunk_size):
             chunk = unique_keys[start : start + chunk_size]

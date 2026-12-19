@@ -28,12 +28,12 @@ import os
 import time
 import uuid
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, Callable, Iterable, Sequence, TYPE_CHECKING
 
 from rdkit import Chem
 
-from . import chem, provenance
+from . import chem, provenance, selection
 from .config import AssemblyConfig, PrepConfig, config_to_dict
 from .fragments import FragmentLibrary
 from .models import (
@@ -429,6 +429,8 @@ def _worker_splice_chunk(task: dict) -> list[dict]:
                     "n_heavy_atoms": int(splice.n_heavy_atoms),
                     "atom_sources_rle": atom_sources_to_json(sources),
                     "open_sites": new_open,
+                    "route": task.get("route", []) + [fragment_id],
+                    "junctions": selection.extend_junctions(task.get("junctions", []), splice),
                     "junction_atoms": [int(splice.junction.parent_atom), int(splice.junction.fragment_atom)] if splice.junction else [],
                     "error": "",
                 }
@@ -458,6 +460,7 @@ def _worker_assess_chunk(task: dict) -> list[dict]:
                 mol,
                 cfg,
                 junction_atoms=tuple(int(x) for x in item.get("junction_atoms") or ()),
+                junctions=item.get("junctions", []),
                 context=item.get("context"),
             )
             results.append({"key": key, "ok": True, "assessment": result.to_dict()})
@@ -544,34 +547,7 @@ class _Runner:
 
 
 def _assess_config_to_dict(config: AssemblyConfig) -> dict:
-    cfg = config.assess
-    return {
-        "allowed_elements": list(cfg.allowed_elements),
-        "allow_radicals": cfg.allow_radicals,
-        "allow_charges": cfg.allow_charges,
-        "max_abs_charge": cfg.max_abs_charge,
-        "vdw_scale_clash": cfg.vdw_scale_clash,
-        "vdw_scale_severe": cfg.vdw_scale_severe,
-        "vdw_scale_14": cfg.vdw_scale_14,
-        "include_h_contacts": cfg.include_h_contacts,
-        "max_clashes": cfg.max_clashes,
-        "max_severe_clashes": cfg.max_severe_clashes,
-        "aromatic_ring_rmsd_max": cfg.aromatic_ring_rmsd_max,
-        "plane_tolerance": cfg.plane_tolerance,
-        "junction_dihedral_max": cfg.junction_dihedral_max,
-        "max_sascore": cfg.max_sascore,
-        "reject_sascore": cfg.reject_sascore,
-        "max_undefined_stereo": cfg.max_undefined_stereo,
-        "max_small_rings": cfg.max_small_rings,
-        "use_pains": cfg.use_pains,
-        "use_brenk": cfg.use_brenk,
-        "weights": dict(cfg.weights),
-        "pass_score": cfg.pass_score,
-        "warn_score": cfg.warn_score,
-        "relax": cfg.relax,
-        "relax_max_iters": cfg.relax_max_iters,
-        "relax_radius": cfg.relax_radius,
-    }
+    return asdict(config.assess)
 
 
 # --------------------------------------------------------------------------- #
@@ -625,6 +601,8 @@ def _state_from_result(res: dict, *, key: int) -> dict:
         "site_fragment_atom": res["site_fragment_atom"],
         "site_fragment_h": res["site_fragment_h"],
         "junction_atoms": res.get("junction_atoms") or [],
+        "junctions": res.get("junctions", []),
+        "route": res.get("route", []),
     }
 
 
@@ -663,6 +641,10 @@ def _dedupe_results(results: Iterable[dict], *, seen: set[Any], stats: dict) -> 
             stats["missing_identity"] += 1
             continue
         opens = res.get("open_sites") or []
+        if not opens:
+            # Keep several coordinates per final topology until assessment.
+            kept.append(res)
+            continue
         site_sig = tuple(sorted((int(a), int(h), str(side)) for a, h, side in opens))
         key: Any = (identity, site_sig)
         if key in seen:
@@ -727,6 +709,8 @@ def _build_job_tasks(
                     "parent_molblock": state["molblock"],
                     "parent_sources_rle": state["sources_rle"],
                     "parent_open_sites": state["open_sites"],
+                    "junctions": state.get("junctions", []),
+                    "route": state.get("route", []),
                     "phase": phase,
                     "jobs": jobs[start:start + chunk_size],
                 }
@@ -777,6 +761,7 @@ def _insert_states(
                 open_sites=[
                     OpenSite(int(a), int(h), str(side)) for a, h, side in state.get("open_sites") or []
                 ],
+                seed_json=state.get("seed_json", ""),
                 assessment=assessment,
                 status=(
                     assessment.status if assessment is not None
@@ -792,6 +777,8 @@ def _insert_states(
             else:
                 inserted += 1
                 state["product_id"] = int(pid)
+                if state.get("conformers"):
+                    db.add_conformers(pid, state["conformers"])
     if timings is not None:
         timings["insert_sec"] = timings.get("insert_sec", 0.0) + (time.perf_counter() - t_start)
     return inserted, duplicates
@@ -814,6 +801,7 @@ def _assess_states(
                 "key": int(state["key"]),
                 "molblock": state["molblock"],
                 "junction_atoms": state.get("junction_atoms") or [],
+                "junctions": state.get("junctions", []),
                 "context": {
                     "layer": int(state["layer"]),
                     "n_fragments": len({s.fragment_id for s in atom_sources_from_json(state["sources_rle"])}),
@@ -845,6 +833,56 @@ def _assess_intermediates_if_needed(
     )
     stats["assessed"] += len(assessments)
     return assessments
+
+
+def _finish_candidates(db, states, runner, config, run_id, stats, ids, *, check=None):
+    """Score alternatives, select one per identity and cap only accepted results.
+
+    Recheck the cross-run policy under a write lock: parallel core runs can
+    finish while the (potentially expensive) assessment is still executing.
+    """
+    groups = selection.group_candidates(states, config, stats)
+    if config.dedupe_against_db:
+        groups = selection.exclude_existing(db, groups, stats)
+    if not groups:
+        return
+    flat = [s for group in groups for s in group]
+    for key, state in enumerate(flat):
+        state["key"] = key
+    start = time.perf_counter()
+    reports = _assess_states(runner, flat, config=config)
+    stats["timings"]["assess_sec"] += time.perf_counter() - start
+    stats["assessed"] += len(groups)
+    stats["assessed_conformers"] = stats.get("assessed_conformers", 0) + len(flat)
+    accepted, rejected = [], []
+    for group in groups:
+        if check:
+            group = [s for s in group if check(s, reports[s["key"]])]
+            if not group:
+                continue
+        best = selection.select_conformer(group, reports, stats)
+        if reports[best["key"]].status == Status.REJECT.value:
+            stats["rejected"] += 1
+            if config.store_rejected:
+                rejected.append(best)
+        else:
+            accepted.append(best)
+    with db.transaction(immediate=True):
+        if config.dedupe_against_db:
+            accepted = [g[0] for g in selection.exclude_existing(db, [[s] for s in accepted], stats)]
+        if config.max_products is not None:
+            remaining = max(0, int(config.max_products) - len(ids))
+            if len(accepted) > remaining:
+                stats["truncated"] = True
+                accepted = accepted[:remaining]
+        ins, dup = _insert_states(
+            db, accepted + rejected, run_id=run_id, kind=Kind.PRODUCT.value, config=config,
+            assessments=reports, timings=stats["timings"],
+        )
+        stats["inserted"]["product"] += ins
+        stats["duplicates"]["product"] += dup
+        stats["dedupe_db"] += dup
+        ids.extend(s["product_id"] for s in accepted if s["product_id"] is not None)
 
 
 def run_assembly(
@@ -897,6 +935,7 @@ def run_assembly(
                 logger.exception("progress 回调异常，忽略")
 
     try:
+        selection.validate(config)
         if config.layers < 0:
             raise ValueError("layers 必须 >= 0")
         if not config.store_intermediates and config.layers > 0:
@@ -1066,10 +1105,11 @@ def run_assembly(
                     seed.mol,
                     config=config.assess,
                     molblock=seed.molblock,
+                    junctions=selection.seed_junctions(seed),
                     context={
                         "layer": 0,
                         "n_fragments": len(seed.seed_fragment_ids),
-                        "bond_type": int(config.splice.bond_type) or 1,
+                        "bond_type": seed.join_junction.bond_type if seed.join_junction else 0,
                     },
                 )
                 stats["assessed"] += 1
@@ -1106,7 +1146,7 @@ def run_assembly(
             n_heavy_atoms=seed.n_heavy_atoms,
             exact_mass=seed.exact_mass,
             mw=seed.mw,
-            bond_type=int(config.splice.bond_type),
+            bond_type=int(seed.join_junction.bond_type) if seed.join_junction else 0,
             atom_sources=seed.atom_sources,
             open_sites=seed.open_sites,
             seed_json=seed.seed_json,
@@ -1138,8 +1178,9 @@ def run_assembly(
             "depth_r": 0,
             "layer": 0,
             "side": "",
-            "bond_type": int(config.splice.bond_type) or 1,
+            "bond_type": seed.join_junction.bond_type if seed.join_junction else 0,
             "junction_atoms": [],
+            "junctions": selection.seed_junctions(seed),
         }
 
         final_states: list[dict] = []
@@ -1165,7 +1206,9 @@ def run_assembly(
                     states = [_state_from_result(res, key=next_key + i) for i, res in enumerate(kept)]
                     next_key += len(states)
                     if config.max_states_per_layer and len(states) > int(config.max_states_per_layer):
-                        states = states[: int(config.max_states_per_layer)]
+                        states = selection.balanced(
+                            states, selection.stratum, config.sampling_strategy
+                        )[: int(config.max_states_per_layer)]
                         stats["truncated"] = True
                         logger.warning("Phase L depth %d 状态数超过上限，截断为 %d", depth, len(states))
                     arm_assess = _assess_intermediates_if_needed(runner, states, config, stats)
@@ -1205,7 +1248,9 @@ def run_assembly(
                     states = [_state_from_result(res, key=next_key + i) for i, res in enumerate(kept)]
                     next_key += len(states)
                     if config.max_states_per_layer and not terminal and len(states) > int(config.max_states_per_layer):
-                        states = states[: int(config.max_states_per_layer)]
+                        states = selection.balanced(
+                            states, selection.stratum, config.sampling_strategy
+                        )[: int(config.max_states_per_layer)]
                         stats["truncated"] = True
                     if terminal:
                         final_states = states
@@ -1252,75 +1297,18 @@ def run_assembly(
                     "depth_r": 0,
                     "layer": 0,
                     "side": "",
-                    "bond_type": int(config.splice.bond_type) or 1,
+                    "bond_type": seed.join_junction.bond_type if seed.join_junction else 0,
                     "junction_atoms": [],
+                    "junctions": selection.seed_junctions(seed),
                 }
             ]
 
-        # ---------------- 最终产物：跨库去重 → 评估 → 入库 ----------------
         if final_states:
-            if config.dedupe_against_db:
-                inchi_keys = [s["inchi_key"] for s in final_states if s["inchi_key"]]
-                existing = db.existing_inchi_keys(inchi_keys) if inchi_keys else set()
-                # 兜底：InChIKey 生成失败（空串）的结构用 canonical SMILES 做跨 run 去重
-                smiles_keys = [s["smiles"] for s in final_states if not s["inchi_key"] and s.get("smiles")]
-                existing_smiles = (
-                    db.existing_smiles(smiles_keys) if smiles_keys and hasattr(db, "existing_smiles") else set()
-                )
-                if existing or existing_smiles:
-                    before = len(final_states)
-                    final_states = [
-                        state
-                        for state in final_states
-                        if not (
-                            (state["inchi_key"] and state["inchi_key"] in existing)
-                            or (
-                                not state["inchi_key"]
-                                and state.get("smiles") in existing_smiles
-                            )
-                        )
-                    ]
-                    stats["dedupe_db"] += before - len(final_states)
-            if config.max_products is not None and len(final_states) > int(config.max_products):
-                final_states = final_states[: int(config.max_products)]
-                stats["truncated"] = True
             emit({"event": "assess_start", "states": len(final_states), "workers": stats["n_workers"]})
             with _Runner(stats["n_workers"], library, config) as runner:
-                _t0 = time.perf_counter()
-                assessments = _assess_states(runner, final_states, config=config)
-                stats["timings"]["assess_sec"] += time.perf_counter() - _t0
-            emit({"event": "assess_done", "assessed": len(assessments),
+                _finish_candidates(db, final_states, runner, config, run_id, stats, result.final_product_ids)
+            emit({"event": "assess_done", "assessed": stats["assessed"],
                   "elapsed_sec": round(stats["timings"]["assess_sec"], 3)})
-            stats["assessed"] += len(assessments)
-            pass_states: list[dict] = []
-            reject_states: list[dict] = []
-            for state in final_states:
-                ar = assessments.get(int(state["key"]))
-                if ar is not None and ar.status == Status.REJECT.value:
-                    if config.store_rejected:
-                        reject_states.append(state)
-                    else:
-                        stats["rejected"] += 1
-                else:
-                    pass_states.append(state)
-            ins, dup = _insert_states(
-                db, pass_states, run_id=run_id, kind=Kind.PRODUCT.value,
-                config=config, assessments=assessments, timings=stats["timings"],
-            )
-            stats["inserted"]["product"] += ins
-            stats["duplicates"]["product"] += dup
-            stats["dedupe_db"] += dup
-            for state in pass_states:
-                if state.get("product_id") is not None:
-                    result.final_product_ids.append(int(state["product_id"]))
-            if reject_states:
-                ins, dup = _insert_states(
-                    db, reject_states, run_id=run_id, kind=Kind.PRODUCT.value,
-                    config=config, assessments=assessments, timings=stats["timings"],
-                )
-                stats["inserted"]["product"] += ins
-                stats["duplicates"]["product"] += dup
-                stats["rejected"] += len(reject_states)
 
         stats["final_products"] = len(result.final_product_ids)
         stats["elapsed_sec"] = round(time.time() - started, 3)

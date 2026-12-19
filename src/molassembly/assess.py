@@ -49,6 +49,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from itertools import combinations
 import math
 import os
 import sys
@@ -101,6 +103,8 @@ _MAJOR_FLAGS: frozenset[str] = frozenset(
         "NONPLANAR_AROMATIC",
         "JUNCTION_TWIST",
         "JUNCTION_ANGLE",
+        "DOUBLE_NONPLANAR",
+        "RELAX_FAILED",
         "HIGH_SA",
         "PAINS",
         "BRENK",
@@ -183,6 +187,7 @@ def assess_molecule(
     config: AssessConfig | None = None,
     *,
     junction_atoms: Sequence[int] = (),
+    junctions: Sequence[Sequence[int]] = (),
     molblock: str | None = None,
     context: dict | None = None,
 ) -> AssessmentResult:
@@ -197,6 +202,8 @@ def assess_molecule(
     junction_atoms:
         本次新成键的两个原子在 ``mol`` 内的 0-based 索引（可多于 2 个，取前两个）。
         用于成键几何指标、芳环连接二面角与可选局部松弛；为空则跳过。
+    junctions:
+        按装配顺序给出的全部连接原子对。提供后优先于 junction_atoms。
     molblock:
         可选 molblock；当 ``mol`` 不可用（``None``）或无 conformer 时作为坐标来源兜底。
     context:
@@ -213,7 +220,24 @@ def assess_molecule(
     result = _new_result()
 
     try:
-        _run_assessment(mol, cfg, junction, molblock, context, result)
+        pairs = [tuple(map(int, pair)) for pair in junctions]
+        if not pairs and junction:
+            pairs = [junction[:2]]
+        _run_assessment(mol, cfg, pairs, molblock, context, result)
+        if result.relaxed_molblock:
+            # Recompute *all* scores on the exact coordinates to be persisted.
+            from .chem import load_molblock
+            relaxed = load_molblock(result.relaxed_molblock)
+            selected = _new_result()
+            _run_assessment(relaxed, replace(cfg, relax=False), pairs, None, context, selected)
+            selected.relaxed_molblock = result.relaxed_molblock
+            selected.details["relax"] = result.details["relax"]
+            selected.details["geometry"] = "relaxed"
+            for key in ("clashes_before", "clashes_after", "relax_energy_before", "relax_energy_after"):
+                selected.metrics[key] = result.metrics[key]
+            result = selected
+        else:
+            result.details["geometry"] = "input"
     except Exception as exc:  # pragma: no cover - 极端兜底，正常流程不应触发
         _add_hard_failure(result, "ASSESS_ERROR")
         result.details["error"] = f"{type(exc).__name__}: {exc}"
@@ -226,6 +250,7 @@ def assess_molblock(
     config: AssessConfig | None = None,
     *,
     junction_atoms: Sequence[int] = (),
+    junctions: Sequence[Sequence[int]] = (),
     context: dict | None = None,
 ) -> AssessmentResult:
     """解析 V2000 molblock 后评估（等价于先 ``MolFromMolBlock`` 再 :func:`assess_molecule`）。
@@ -248,6 +273,7 @@ def assess_molblock(
         mol,
         cfg,
         junction_atoms=junction_atoms,
+        junctions=junctions,
         molblock=molblock,
         context=context,
     )
@@ -269,7 +295,7 @@ def _normalise_junction_atoms(junction_atoms: Sequence[int]) -> tuple[int, ...]:
 def _run_assessment(
     mol: Any,
     cfg: AssessConfig,
-    junction: tuple[int, ...],
+    junctions: list[tuple[int, ...]],
     molblock: str | None,
     context: dict | None,
     result: AssessmentResult,
@@ -303,9 +329,26 @@ def _run_assessment(
         _apply_steric_metrics(work, cfg, result)
         _apply_ring_planarity_metrics(work, cfg, result)
         _apply_whole_plane_metrics(work, cfg, result)
-        junction_info = _analyse_junction(work, cfg, junction, coords, result)
-        if cfg.relax and junction_info.get("valid"):
-            _apply_relax(work, cfg, junction, junction_info, result)
+        _check_alkene_geometry(work, cfg, coords, result)
+        if junctions:
+            checks = []
+            for junction in junctions:
+                result.metrics["junction_dihedral"] = 0.0
+                junction_info = _analyse_junction(work, cfg, junction, coords, result)
+                checks.append(junction_info)
+            if len(checks) > 1 and any(not check.get("bonded") for check in checks):
+                _add_hard_failure(result, "INVALID_JUNCTION_HISTORY")
+            result.details["junctions"] = checks
+            result.metrics["junction_count"] = len(checks)
+            result.metrics["junction_max_dihedral"] = max(
+                check.get("dihedral", 0.) for check in checks
+            )
+            result.metrics["junction_twists"] = sum(
+                check.get("dihedral", 0.) > cfg.junction_dihedral_max for check in checks
+            )
+            if cfg.relax and all(check.get("bonded") for check in checks):
+                atoms = tuple(x for pair in junctions for x in pair)
+                _apply_relax(work, cfg, atoms, junction_info, result)
     else:
         _add_hard_failure(result, "NO_CONFORMER")
 
@@ -966,8 +1009,8 @@ def _planarity_score(
         ring_component = _clamp01(threshold / ring_rmsd)
 
     junction_component = 1.0
-    if bool(junction_info.get("applicable")):
-        dihedral = _finite_float(metrics.get("junction_dihedral", 0.0))
+    if junction_info.get("applicable") or metrics.get("junction_max_dihedral", 0.0):
+        dihedral = _finite_float(metrics.get("junction_max_dihedral", metrics.get("junction_dihedral", 0.0)))
         max_dihedral = float(cfg.junction_dihedral_max)
         if dihedral > max_dihedral:
             span = max(90.0 - max_dihedral, 1e-6)
@@ -1074,6 +1117,33 @@ def _junction_dihedral(
     return math.degrees(math.acos(cosine))
 
 
+def _check_alkene_geometry(work, cfg, coords, result):
+    """Local sp2 geometry is independent of the relative aromatic plane angle."""
+    ends = []
+    for bond in work.GetBonds():
+        if bond.GetBondType() != Chem.BondType.DOUBLE:
+            continue
+        for atom in (bond.GetBeginAtom(), bond.GetEndAtom()):
+            if atom.GetAtomicNum() != 6 or atom.GetDegree() != 3:
+                continue
+            center = atom.GetIdx()
+            vectors = [coords[n.GetIdx()] - coords[center] for n in atom.GetNeighbors()]
+            total = 0.
+            for a, b in combinations(vectors, 2):
+                norm = np.linalg.norm(a) * np.linalg.norm(b)
+                if norm <= 1e-12:
+                    _add_hard_failure(result, "INVALID_DOUBLE_GEOMETRY")
+                    return
+                total += math.degrees(math.acos(float(np.clip(a @ b / norm, -1., 1.))))
+            ends.append({"atom": center, "angle_sum": total})
+    if ends:
+        result.details["double_geometry"] = ends
+        deviation = max(abs(360. - end["angle_sum"]) for end in ends)
+        result.metrics["double_planarity_deviation"] = deviation
+        if deviation > cfg.double_planarity_max:
+            _add_flag(result, "DOUBLE_NONPLANAR")
+
+
 def _analyse_junction(
     work: Chem.Mol,
     cfg: AssessConfig,
@@ -1159,6 +1229,8 @@ def _apply_relax(
     clashes_before = int(result.metrics.get("n_clashes", 0) or 0)
     molblock, info = _relax(work, cfg, junction)
     result.relaxed_molblock = molblock
+    if molblock is None:
+        _add_flag(result, "RELAX_FAILED")
     result.metrics["clashes_before"] = clashes_before
     result.metrics["clashes_after"] = int(info.get("n_clashes_after", clashes_before))
     result.metrics["relax_energy_before"] = _finite_float(
@@ -1168,6 +1240,8 @@ def _apply_relax(
     result.details["relax"] = {
         "kind": str(info.get("kind", "")),
         "n_fixed": int(info.get("n_fixed", 0) or 0),
+        "converged": info.get("return_code") == 0 and molblock is not None,
+        "return_code": info.get("return_code"),
         "n_moved": int(info.get("n_moved", 0) or 0),
         "max_iters": int(cfg.relax_max_iters),
         "relax_radius": float(cfg.relax_radius),
@@ -1175,7 +1249,7 @@ def _apply_relax(
         "error": str(info.get("error", "") or ""),
     }
     if junction_info.get("bonded"):
-        result.details["relax"]["junction"] = list(junction[:2])
+        result.details["relax"]["junction"] = list(junction[-2:])
 
 
 def _relax(
@@ -1206,10 +1280,10 @@ def _relax(
 
     coords_before = _coordinates(clone)
     try:
-        first, second = int(junction[0]), int(junction[1])
-        distances_first = np.linalg.norm(coords_before - coords_before[first], axis=1)
-        distances_second = np.linalg.norm(coords_before - coords_before[second], axis=1)
-        distances = np.minimum(distances_first, distances_second)
+        distances = np.minimum.reduce([
+            np.linalg.norm(coords_before - coords_before[i], axis=1)
+            for i in sorted(set(junction))
+        ])
         fixed_atoms = [
             int(idx) for idx in np.where(distances > float(cfg.relax_radius))[0]
         ]
@@ -1243,9 +1317,15 @@ def _relax(
         for atom_idx in fixed_atoms:
             force_field.AddFixedPoint(int(atom_idx))
         info["energy_before"] = _finite_float(force_field.CalcEnergy())
-        force_field.Minimize(maxIts=int(cfg.relax_max_iters))
+        info["return_code"] = force_field.Minimize(maxIts=int(cfg.relax_max_iters))
+        if info["return_code"] != 0:
+            info["error"] = "force field did not converge"
+            return None, info
         info["energy_after"] = _finite_float(force_field.CalcEnergy())
         coordinates_after = _coordinates(clone)
+        if not np.isfinite(coordinates_after).all():
+            info["error"] = "non-finite coordinates"
+            return None, info
         moved = np.linalg.norm(coordinates_after - coords_before, axis=1)
         info["n_moved"] = int(np.count_nonzero(np.isfinite(moved) & (moved > 1e-3)))
         relaxed_molblock = Chem.MolToMolBlock(clone)
