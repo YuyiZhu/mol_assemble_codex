@@ -488,6 +488,7 @@ n = int(lines[0].split()[0])
 out = [str(n), "energy: -5.0000 gnorm: 0.001 xtb: 6.6.1"]
 out.extend(lines[2:2 + n])
 Path("xtbopt.xyz").write_text("\\n".join(out) + "\\n")
+print("*** GEOMETRY OPTIMIZATION CONVERGED AFTER 8 ITERATIONS ***")
 print("TOTAL ENERGY      -5.0000 Eh")
 '''
 

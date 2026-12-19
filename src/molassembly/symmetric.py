@@ -61,7 +61,7 @@ def _symmetric_open_pair(
     open_sites: Sequence[OpenSite],
 ) -> bool:
     """两个开放位点在整分子中是否对称等价（用 canonical ranks 判断）。"""
-    if len(open_sites) != 2:
+    if len(open_sites) != 2 or open_sites[0].atom_idx == open_sites[1].atom_idx:
         return False
     ranks = _site_rank_in_mol(mol)
     try:
@@ -315,9 +315,9 @@ def _new_fragment_atoms(splice) -> set[int]:
     return _map_atom_set(old, splice.merged_to_final)
 
 
-def _site_h_count(mol: Chem.Mol, site: OpenSite) -> int:
+def _site_h_count(mol: Chem.Mol, site: OpenSite, allow_unsaturated: bool = True) -> int:
     atom = mol.GetAtomWithIdx(int(site.atom_idx))
-    return sum(1 for nb in atom.GetNeighbors() if nb.GetAtomicNum() == 1)
+    return chem.coupling_order(atom, allow_unsaturated)
 
 
 def _filter_one_side_xtb(
@@ -512,9 +512,9 @@ class SymmetricJobSearch:
             self._executor.shutdown(wait=True, cancel_futures=False)
 
     def _h_matches(self, state: _SymState) -> int:
-        left_h = _site_h_count(state.mol, state.left_parent)
-        right_h = _site_h_count(state.mol, state.right_parent)
-        return left_h if left_h == right_h else -1
+        left_h = _site_h_count(state.mol, state.left_parent, self.config.splice.allow_unsaturated_2h_as_1h)
+        right_h = _site_h_count(state.mol, state.right_parent, self.config.splice.allow_unsaturated_2h_as_1h)
+        return left_h if left_h and left_h == right_h else -1
 
     def _splice_pair(self, state: _SymState, fragment_id: str, attach: tuple[SiteSpec, SiteSpec]):
         """完成左右两次 splice 与两侧 FF/xTB 检查；返回 (结果, 本 job 统计) 或 (None, 统计)。
@@ -1092,7 +1092,7 @@ def run_symmetric_assembly(
             seed.exact_mass = float(props["exact_mass"])
             seed.n_atoms = int(props["n_atoms"])
             seed.n_heavy_atoms = int(props["n_heavy_atoms"])
-        open_h = [_site_h_count(seed.mol, s) for s in seed.open_sites]
+        open_h = [_site_h_count(seed.mol, s, config.splice.allow_unsaturated_2h_as_1h) for s in seed.open_sites]
         if len(set(open_h)) != 1:
             raise ValueError(f"core 两个对称开放位点的 H 数不一致：{open_h}")
         if progress:

@@ -80,6 +80,8 @@ def _sources_for_fragment(fragment_id: str, n_atoms: int) -> list[AtomSource]:
 
 def _map_sites(sites: Sequence[SiteSpec], splice: chem.SpliceResult, offset: int | None = None) -> list[SiteSpec]:
     """把片段位点索引映射到拼接后分子索引。``offset`` 为片段原子在合并分子中的偏移。"""
+    assert splice.mol is not None
+    ranks = chem._canonical_ranks(splice.mol)
     out: list[SiteSpec] = []
     for site in sites:
         atom_old = int(site.atom_idx) + (int(offset) if offset is not None else 0)
@@ -88,16 +90,7 @@ def _map_sites(sites: Sequence[SiteSpec], splice: chem.SpliceResult, offset: int
         h_new = splice.merged_to_final.get(h_old)
         if atom_new is None or h_new is None:
             continue
-        out.append(
-            SiteSpec(
-                atom_idx=int(atom_new),
-                h_idx=int(h_new),
-                element=site.element,
-                heavy_degree=site.heavy_degree,
-                aromatic=site.aromatic,
-                symmetry_rank=site.symmetry_rank,
-            )
-        )
+        out.append(chem._make_site_spec(splice.mol, SiteRef(int(atom_new), int(h_new)), ranks))
     out.sort(key=lambda s: (s.atom_idx, s.h_idx))
     return out
 
@@ -136,6 +129,8 @@ def build_core(
             if len(core.joins) != 1:
                 raise ValueError("两片段核心需要 core.joins = [(unit0 位点序号, unit1 位点序号)]")
             ia, ib = int(core.joins[0][0]), int(core.joins[0][1])
+            if ia < 0 or ib < 0:
+                raise ValueError(f"core.joins 位点序号越界：{core.joins}")
             try:
                 site_a = frag_a.sites[ia]
                 site_b = frag_b.sites[ib]

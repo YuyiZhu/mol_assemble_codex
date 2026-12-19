@@ -189,6 +189,8 @@ class FragmentLibrary:
             fragment_id=record.get("fragment_id"),
             source=str(record.get("source", "")),
             explicit_sites=record.get("sites"),
+            optimize_3d=False,
+            extra_props=record.get("props"),
             overwrite=True,
         )
         return frag
@@ -251,6 +253,7 @@ class FragmentLibrary:
                     "formula": frag.formula,
                     "molblock": frag.molblock,
                     "source": frag.source,
+                    "props": frag.props,
                     "sites": [[s.atom_idx, s.h_idx] for s in frag.sites],
                 }
             )
@@ -269,7 +272,7 @@ class FragmentLibrary:
             payload[frag.fragment_id] = {
                 "name": frag.name,
                 "molblock": frag.molblock,
-                "sites": [[s.atom_idx, s.h_idx, s.element, s.heavy_degree, s.aromatic, s.symmetry_rank] for s in frag.sites],
+                "sites": [[s.atom_idx, s.h_idx, s.element, s.heavy_degree, s.aromatic, s.symmetry_rank, s.h_count] for s in frag.sites],
             }
         return payload
 
@@ -277,12 +280,14 @@ class FragmentLibrary:
     def from_payload(cls, payload: dict[str, dict]) -> "FragmentLibrary":
         lib = cls()
         for fid, data in payload.items():
+            mol = chem.load_molblock(data["molblock"])
             sites = [
                 SiteSpec(
                     atom_idx=int(a), h_idx=int(h), element=str(e),
                     heavy_degree=int(d), aromatic=bool(ar), symmetry_rank=int(r),
+                    h_count=int(count[0]) if count else chem.effective_h_count(mol.GetAtomWithIdx(int(a))),
                 )
-                for a, h, e, d, ar, r in data["sites"]
+                for a, h, e, d, ar, r, *count in data["sites"]
             ]
             lib._fragments[fid] = FragmentSpec(
                 fragment_id=fid,

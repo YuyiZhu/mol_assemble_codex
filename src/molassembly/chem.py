@@ -251,7 +251,7 @@ def _make_site_spec(mol: Chem.Mol, ref: SiteRef, ranks: Sequence[int], heavy_deg
         heavy_degree=int(heavy_degree),
         aromatic=bool(atom.GetIsAromatic()),
         symmetry_rank=int(ranks[int(ref.atom_idx)]) if int(ref.atom_idx) < len(ranks) else -1,
-        h_count=sum(1 for nb in atom.GetNeighbors() if nb.GetAtomicNum() == 1),
+        h_count=effective_h_count(atom),
     )
 
 
@@ -281,6 +281,22 @@ def is_ethyl_ch2(atom: Chem.Atom) -> bool:
     ]
     non_methyl = [nb for nb in heavy if nb not in methyl_like]
     return len(methyl_like) == 1 and len(non_methyl) == 1
+
+
+def effective_h_count(atom: Chem.Atom, allow_unsaturated_2h_as_1h: bool = True) -> int:
+    """Number of leaving hydrogens, distinct from the physical H count of =CH2."""
+    count = sum(n.GetAtomicNum() == 1 for n in atom.GetNeighbors())
+    if count == 2 and atom.GetAtomicNum() == 6 and not is_saturated_carbon(atom):
+        return 1 if allow_unsaturated_2h_as_1h else 0
+    return count
+
+
+def coupling_order(atom: Chem.Atom, allow_unsaturated_2h_as_1h: bool = True) -> int:
+    """Allowed bond for this carbon under the built-in C–H coupling rules, or 0."""
+    if atom.GetAtomicNum() != 6 or is_ethyl_ch2(atom):
+        return 0
+    count = effective_h_count(atom, allow_unsaturated_2h_as_1h)
+    return count if count in (1, 2) else 0
 
 
 def find_coupling_sites(
@@ -314,6 +330,10 @@ def find_coupling_sites(
             ref = item if isinstance(item, SiteRef) else SiteRef(int(item[0]), int(item[1]))
             _validate_site_ref(mol, ref, label="explicit site")
             atom = mol.GetAtomWithIdx(int(ref.atom_idx))
+            if ref.atom_idx in seen_atoms:
+                raise ValueError(f"重复位点原子: {ref.atom_idx}")
+            if is_ethyl_ch2(atom) or not effective_h_count(atom, cfg.allow_unsaturated_2h_as_1h):
+                raise ValueError(f"显式位点不允许乙基 CH2 或被禁用的不饱和 CH2: {ref.atom_idx}")
             out.append(_make_site_spec(mol, ref, ranks))
             seen_atoms.add(int(ref.atom_idx))
         out.sort(key=lambda s: (s.atom_idx, s.h_idx))
@@ -335,19 +355,7 @@ def find_coupling_sites(
             continue
         if not cfg.include_aromatic and atom.GetIsAromatic():
             continue
-        # 2H 饱和碳才能形成双键；不饱和 2H 碳（如 =CH2）不是有效双键位点。
-        # 可选规则：把 =CH2 当作 1H 单键位点（删除一个 H，保留原有 C=C）。
-        if symbol == "C" and len(h_neighbors) == 2 and not is_saturated_carbon(atom):
-            if not cfg.allow_unsaturated_2h_as_1h:
-                continue
-            if not can_form_bond(atom, int(cfg.bond_order_for_site)):
-                continue
-            ref = SiteRef(atom.GetIdx(), min(h_neighbors))
-            spec = _make_site_spec(mol, ref, ranks, heavy_degree=heavy_degree)
-            spec.h_count = 1
-            out.append(spec)
-            if len(out) >= int(cfg.max_sites_per_fragment):
-                break
+        if not effective_h_count(atom, cfg.allow_unsaturated_2h_as_1h):
             continue
         # 乙基上的 CH2（R–CH2–CH3）不作为结合位点
         if is_ethyl_ch2(atom):
@@ -485,6 +493,8 @@ def choose_core_open_sites(
             if not (0 <= int(i) < len(sites)):
                 raise ValueError(f"core.open_sites 序号越界：{i}（共 {len(sites)} 位点）")
             out.append(sites[int(i)])
+        if out[0].atom_idx == out[1].atom_idx:
+            raise ValueError("core.open_sites 必须选择两个不同的原子")
         return out
     ordered = unique_site_classes(sorted(sites, key=lambda s: (s.atom_idx, s.h_idx)))
     if len(ordered) < 2:
@@ -574,6 +584,8 @@ def _best_torsion_angle(
     xb_idx: int,
     *,
     samples: int,
+    leaving_parent: Sequence[int] = (),
+    leaving_fragment: Sequence[int] = (),
 ) -> tuple[float, int, float]:
     """绕新键轴采样二面角，选择位阻最小（次选最近接触最大）的角度。
 
@@ -601,6 +613,9 @@ def _best_torsion_angle(
     except Exception:  # pragma: no cover
         topo = np.full((parent_pts.shape[0], frag_pts.shape[0]), 99, dtype=np.int32)
     valid = topo > 2
+    # Leaving atoms do not exist in the product and must never bias the torsion.
+    valid[list(leaving_parent), :] = False
+    valid[:, list(leaving_fragment)] = False
 
     parent_z = np.array([int(n.GetAtomicNum()) for n in parent_mol.GetAtoms()], dtype=np.int32)
     frag_z = np.array([int(n.GetAtomicNum()) for n in fragment_mol.GetAtoms()], dtype=np.int32)
@@ -804,16 +819,6 @@ def resolve_bond_order(
     parent_h = _site_hydrogen_indices(parent_mol, int(parent_site.atom_idx))
     fragment_h = _site_hydrogen_indices(fragment_mol, int(fragment_site.atom_idx))
 
-    def effective_h(atom, hs) -> int:
-        """=CH2 在允许规则下按 1H 处理（删一个 H，保留双键）。"""
-        if (
-            len(hs) == 2
-            and atom.GetAtomicNum() == 6
-            and not is_saturated_carbon(atom)
-            and bool(getattr(cfg, "allow_unsaturated_2h_as_1h", False))
-        ):
-            return 1
-        return len(hs)
     for label, atom, hs in (
         ("parent", parent_atom, parent_h),
         ("fragment", fragment_atom, fragment_h),
@@ -825,8 +830,10 @@ def resolve_bond_order(
             raise ValueError(f"{label} 位点是乙基上的 CH2（2H），不作为结合位点")
         if len(hs) not in (1, 2):
             raise ValueError(f"{label} 位点 H 数={len(hs)}，只支持 1H/2H 碳位点")
-    parent_effective = effective_h(parent_atom, parent_h)
-    fragment_effective = effective_h(fragment_atom, fragment_h)
+    parent_effective = coupling_order(parent_atom, cfg.allow_unsaturated_2h_as_1h)
+    fragment_effective = coupling_order(fragment_atom, cfg.allow_unsaturated_2h_as_1h)
+    if not parent_effective or not fragment_effective:
+        raise ValueError("不饱和 2H 碳位点已被禁用")
     if parent_effective == 1 and fragment_effective == 1:
         order = 1
     elif parent_effective == 2 and fragment_effective == 2:
@@ -845,6 +852,17 @@ def resolve_bond_order(
     return order
 
 
+def _alkene_frame(mol: Chem.Mol, center: int) -> tuple[np.ndarray, np.ndarray]:
+    """Outward bisector and in-plane transverse axis of retained substituents."""
+    xyz = _atom_position(mol, center)
+    retained = [normalize(_atom_position(mol, a.GetIdx()) - xyz)
+                for a in mol.GetAtomWithIdx(center).GetNeighbors() if a.GetAtomicNum() != 1]
+    if len(retained) != 2:
+        raise ValueError("C=C 成键碳必须有两个保留的重原子邻居")
+    u, v = retained
+    return -normalize(u + v), normalize(u - v)
+
+
 def splice_molecules(
     parent_mol: Chem.Mol,
     parent_site: SiteRef,
@@ -853,10 +871,10 @@ def splice_molecules(
     config: SpliceConfig | None = None,
     torsion_angle: float | None = None,
 ) -> SpliceResult:
-    """按 X–H 位点把 ``fragment_mol`` 向量对齐拼接到 ``parent_mol`` 上。
+    """单键沿 C–H 方向拼接。双键用两侧保留取代基的外角平分线，保持局部共面。
 
     流程：位点校验 → 方向向量 → proper rotation（反向平行也 det=+1）→ 平移定位 →
-    绕新键轴二面角采样 → CombineMols → 成新键 → 删两个冗余 H → sanitize → 几何指标。
+    按键型选择取向 → CombineMols → 成新键 → 每侧删除相应数量的 H → sanitize → 几何指标。
 
     返回 ``SpliceResult``；失败时 ``ok=False`` 且 ``error`` 说明原因，不抛异常。
     """
@@ -877,17 +895,25 @@ def splice_molecules(
         num_b = fragment.GetNumAtoms()
 
         xa = _atom_position(parent, parent_site.atom_idx)
-        ha = _atom_position(parent, parent_site.h_idx)
         xb = _atom_position(fragment, fragment_site.atom_idx)
-        hb = _atom_position(fragment, fragment_site.h_idx)
-        vec_a = ha - xa
-        vec_b = hb - xb
-        unit_a = normalize(vec_a)
-        unit_b = normalize(vec_b)
+        if bond_order == 2:
+            unit_a, transverse_a = _alkene_frame(parent, parent_site.atom_idx)
+            unit_b, transverse_b = _alkene_frame(fragment, fragment_site.atom_idx)
+        else:
+            unit_a = normalize(_atom_position(parent, parent_site.h_idx) - xa)
+            unit_b = normalize(_atom_position(fragment, fragment_site.h_idx) - xb)
 
-        # 1) 把 fragment 的 X–H 方向转到与 parent 的 X–H 反向平行并平移到成键位置
         R = rotation_matrix(unit_b, -unit_a)
+        if bond_order == 2:
+            # Align the two local trigonal planes. Only cis/trans orientations
+            # are possible. Do not rotate a C=C as if it were a free rotor.
+            transverse = R @ transverse_b
+            twist = math.atan2(float(unit_a @ np.cross(transverse, transverse_a)),
+                               float(transverse @ transverse_a))
+            R = _rotation_about_axis(unit_a, twist) @ R
         target_length = float(cfg.target_bond_length)
+        if not math.isfinite(target_length) or target_length <= 0:
+            raise ValueError("target_bond_length 必须是有限正数")
         if bond_order == 2 and abs(target_length - 1.54) < 1e-9:
             target_length = 1.34  # 双键默认键长；显式覆盖 target_bond_length 时尊重配置
         target_xb = xa + unit_a * target_length
@@ -896,7 +922,20 @@ def splice_molecules(
 
         # 2) 绕新键轴二面角采样（降低初始位阻）；torsion_angle 用于外层多采样选择
         torsion_deg = 0.0
-        if torsion_angle is not None:
+        if bond_order == 2:
+            if torsion_angle is None:
+                angle, _, _ = _best_torsion_angle(
+                    parent, fragment, parent_site.atom_idx, fragment_site.atom_idx, samples=2,
+                    leaving_parent=_site_hydrogen_indices(parent, parent_site.atom_idx),
+                    leaving_fragment=_site_hydrogen_indices(fragment, fragment_site.atom_idx),
+                )
+            elif abs(math.sin(float(torsion_angle))) > 1e-7:
+                raise ValueError("C=C 仅允许同平面的 0° 或 180° 初始取向")
+            else:
+                angle = float(torsion_angle)
+            rotate_coords_about_axis(fragment, target_xb, unit_a, angle)
+            torsion_deg = math.degrees(angle)
+        elif torsion_angle is not None:
             angle = float(torsion_angle)
             rotate_coords_about_axis(fragment, target_xb, unit_a, angle)
             torsion_deg = math.degrees(angle)
@@ -904,6 +943,8 @@ def splice_molecules(
             angle, _, _ = _best_torsion_angle(
                 parent, fragment, parent_site.atom_idx, fragment_site.atom_idx,
                 samples=int(cfg.torsion_samples),
+                leaving_parent=[int(parent_site.h_idx)],
+                leaving_fragment=[int(fragment_site.h_idx)],
             )
             rotate_coords_about_axis(fragment, target_xb, unit_a, angle)
             torsion_deg = math.degrees(angle)
@@ -963,6 +1004,8 @@ def splice_molecules(
 
         # 4) 校验向量夹角（应 ≈180°）
         hb_final_vec = normalize(np.asarray(fragment.GetConformer().GetAtomPosition(fragment_site.h_idx), dtype=np.float64) - target_xb)
+        if bond_order == 2:
+            hb_final_vec = _alkene_frame(fragment, fragment_site.atom_idx)[0]
         vector_angle = math.degrees(math.acos(float(np.clip(np.dot(unit_a, hb_final_vec), -1.0, 1.0))))
 
         result = SpliceResult(

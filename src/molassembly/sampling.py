@@ -244,7 +244,12 @@ def sample_splices(
     from .models import SiteRef
 
     candidates: list[SampleCandidate] = []
-    for angle in torsion_angles(int(splice_cfg.torsion_samples)):
+    try:
+        order = chem.resolve_bond_order(parent_mol, parent_site, fragment_mol, fragment_site, splice_cfg)
+    except ValueError:
+        return None
+    angles = [0.0, math.pi] if order == 2 else torsion_angles(int(splice_cfg.torsion_samples))
+    for angle in angles:
         try:
             sp = splice_molecules(
                 parent_mol,
@@ -279,7 +284,12 @@ def sample_cores(
 ) -> SelectedSample | None:
     """对两片段 core join 的全部 torsion_samples 做优化+择优。"""
     candidates: list[SampleCandidate] = []
-    for angle in torsion_angles(int(splice_cfg.torsion_samples)):
+    left = library.get(core.units[0])
+    site = left.sites[core.joins[0][0]]
+    order = chem.coupling_order(chem.load_molblock(left.molblock).GetAtomWithIdx(site.atom_idx),
+                                splice_cfg.allow_unsaturated_2h_as_1h)
+    angles = [0.0, math.pi] if order == 2 else torsion_angles(int(splice_cfg.torsion_samples))
+    for angle in angles:
         seed = provenance.build_core(core, library, splice_cfg, torsion_angle=angle)
         if not seed.ok or seed.mol is None:
             continue

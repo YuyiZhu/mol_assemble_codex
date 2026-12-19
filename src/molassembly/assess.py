@@ -610,7 +610,20 @@ def _apply_molecular_metrics(work: Chem.Mol, result: AssessmentResult) -> None:
     except Exception:
         centers = []
     undefined = [(int(idx), str(tag)) for idx, tag in centers if str(tag) == "?"]
-    result.metrics["n_undefined_stereo"] = int(len(undefined))
+    from .stereo import undefined_bonds, mismatched_bonds
+
+    doubles = undefined_bonds(work)
+    result.metrics["n_undefined_double_stereo"] = len(doubles)
+    result.metrics["n_undefined_stereo"] = len(undefined) + len(doubles)
+    if doubles:
+        result.details["undefined_double_bonds"] = [
+            [b.GetBeginAtomIdx(), b.GetEndAtomIdx()] for b in doubles
+        ]
+    if work.GetNumConformers() and work.GetConformer().Is3D():
+        mismatches = mismatched_bonds(work)
+        if mismatches:
+            result.details["double_stereo_mismatch"] = mismatches
+            _add_hard_failure(result, "DOUBLE_STEREO_MISMATCH")
     if undefined:
         result.details["stereo_centers"] = [
             {"atom": idx, "tag": tag} for idx, tag in undefined[: _MAX_DETAIL_ITEMS]

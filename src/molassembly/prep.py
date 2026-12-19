@@ -189,6 +189,13 @@ def optimize_with_xtb(
             return None, None, version, f"xTB 优化超时（>{config.xtb_timeout_sec}s）"
         except Exception as exc:  # pragma: no cover - 外部程序异常
             return None, None, version, f"xTB 调用失败：{type(exc).__name__}: {exc}"
+        log = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        if proc.returncode != 0:
+            return None, None, version, f"xTB 运行失败 (exit={proc.returncode}): {log[-400:]}"
+        if (not re.search(r"GEOMETRY\s+OPTIMIZATION\s+CONVERGED\b", log, re.I)
+                or (workdir / "NOT_CONVERGED").exists()
+                or re.search(r"(?:FAILED TO CONVERGE|DID NOT CONVERGE|NOT CONVERGED)", log, re.I)):
+            return None, None, version, "xTB 未确认几何优化收敛"
         output_path = workdir / "xtbopt.xyz"
         if not output_path.is_file():
             tail = (proc.stdout or "")[-600:] + "\n" + (proc.stderr or "")[-600:]
@@ -198,6 +205,8 @@ def optimize_with_xtb(
         except Exception as exc:
             return None, None, version, f"xTB 输出解析失败：{exc}"
         expected = [atom.GetSymbol() for atom in mol_with_h.GetAtoms()]
+        if not np.isfinite(coords).all():
+            return None, None, version, "xTB 输出包含非有限坐标"
         if symbols != expected or coords.shape[0] != len(expected):
             return None, None, version, "xTB 输出原子顺序/数量与输入不一致，拒绝采用"
         out_mol = Chem.Mol(mol)
@@ -237,8 +246,12 @@ def optimize_with_ff(
             ff_name = "UFF"
         if force_field is None:
             return False, "", None, "力场参数不可用"
-        force_field.Minimize(maxIts=int(config.ff_max_iters))
+        code = force_field.Minimize(maxIts=int(config.ff_max_iters))
+        if code != 0:
+            return False, ff_name, None, f"{ff_name} 未收敛 (status={code}, max_iters={config.ff_max_iters})"
         energy = float(force_field.CalcEnergy())
+        if not np.isfinite(energy) or not np.isfinite(mol.GetConformer().GetPositions()).all():
+            return False, ff_name, None, f"{ff_name} 返回无效能量或坐标"
         return True, ff_name, energy, ""
     except Exception as exc:  # noqa: BLE001 - 单片段失败不应中断批处理
         return False, ff_name, None, f"{type(exc).__name__}: {exc}"
@@ -278,14 +291,15 @@ def prepare_from_smiles(
         if method != "none":
             ff_ok, ff_name, ff_energy, ff_error = optimize_with_ff(mol, cfg)
             if not ff_ok:
-                if method == "ff" and cfg.require_xtb:
+                result.props["ff_error"] = ff_error
+                if method == "ff":
                     raise ValueError(f"力场优化失败：{ff_error}")
                 logger.warning("片段 %r 力场优化失败（继续）：%s", smiles, ff_error)
             else:
                 ff_done = True
                 result.ff = ff_name
                 result.ff_energy = ff_energy
-            result.method = "ff"
+            result.method = "ff" if ff_done else "none"
 
         want_xtb = method in ("auto", "xtb")
         if want_xtb:

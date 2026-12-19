@@ -29,6 +29,7 @@ for ln in lines[2:2 + n]:
     x, y, z = float(f[1]) + 0.02, float(f[2]) + 0.02, float(f[3]) + 0.02
     out.append(f"{f[0]:2s} {x:.8f} {y:.8f} {z:.8f}")
 Path("xtbopt.xyz").write_text("\\n".join(out) + "\\n")
+print("*** GEOMETRY OPTIMIZATION CONVERGED AFTER 8 ITERATIONS ***")
 print("TOTAL ENERGY      -12.3456 Eh")
 '''
 
@@ -114,3 +115,19 @@ def test_prepare_many_sequential_and_parallel_agree(tmp_path):
     par = prep.prepare_many(smiles, PrepConfig(method="ff", n_workers=2))
     assert all(r.ok for r in seq + par)
     assert [r.inchi_key for r in seq] == [r.inchi_key for r in par]
+
+@pytest.mark.parametrize("change", ["exit", "no_marker", "failure_marker"])
+def test_xtb_geometry_is_not_evidence_of_convergence(tmp_path, change):
+    path = Path(_make_fake_xtb(tmp_path))
+    script = path.read_text()
+    if change == "exit":
+        script += "\nsys.exit(1)\n"
+    elif change == "no_marker":
+        script = script.replace("OPTIMIZATION CONVERGED", "OPTIMIZATION STARTED")
+    else:
+        script += '\nprint("GEOMETRY OPTIMIZATION FAILED TO CONVERGE")\n'
+    path.write_text(script)
+    cfg = PrepConfig(method="xtb", xtb_bin=str(path), require_xtb=True)
+    result = prep.prepare_from_smiles("CCO", cfg)
+    assert not result.ok
+    assert "exit=1" in result.error or "未确认" in result.error
