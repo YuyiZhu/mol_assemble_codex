@@ -1,250 +1,114 @@
-# 分子组合控制文件
+# JSON 控制文件指南
 
-`scripts/run_assembly_from_control.py <control.json>` 读取控制文件并执行一次组合。
+从项目根目录执行。控制文件可以放在任意位置。JSON 中的相对路径相对于**当前工作目录**，路径中有空格时在 shell 中加引号。
 
-## 字段
+```bash
+uv sync --frozen --no-install-project
+.venv/bin/python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --validate-only
+.venv/bin/python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --quiet
+```
 
-| 字段 | 说明 |
+完整示例都自带 CSV。推荐复制其中一个，为新任务修改输入和输出路径。
+
+| 控制文件 | 任务 |
 |---|---|
-| `source_db` / `db` | 旧格式：片段来源 DB / 产物目标 DB |
-| `input_csv` | 可选：先把 CSV 导入片段库（自动识别 `smiles`/`name` 列；`id` 列默认不作 fragment_id） |
-| `frag_db` | 片段库 DB；不存在自动创建；有 `input_csv` 时使用 |
-| `prod_db` | 组合产物 DB；不存在自动创建 |
-| `clean` | true 时运行前删除 **prod_db**（不删 frag_db；默认 false） |
-| `parallel_runs` | 同时跑几个独立组合 run（默认 1）；每个 run 有独立 run_id，共享 prod_db |
-| `fragments` | 从 frag_db 导入 prod_db 的片段 ID；`"all"` 全部 |
-| `ingest` | 可选：`method`（默认 ff）/`workers`/`smiles_col`/`name_col`/`id_col`/`xtb_bin`/`xtb_gfn`（"ff"=GFN-FF）/`require_xtb`/`allow_unsaturated_2h_as_1h` 等 |
-| `auto_core` | 自动对称 core：`symmetric` / `types` / `max_per_type` / `all_sites` / `pick_mode` / `pick_seed` / `join_bond_type`（2=只用双键位点）/`double_bond_only` / `dedupe_cores`（默认 true）/`xtb_filter` / `ff_filter`（仅 core join） |
-| `assembly` | 组合参数（core/layers/fragment_ids/symmetric/verify_3d_c2/c2_3d_tolerance/n_workers/max_products/xtb_filter/ff_filter 等；`layers` 可写 `[1,2]`，对称模式会并行候选 job；过滤器作用于层 splice） |
-| `output` | 可选；组合阶段建议不写，只存 DB |
+| [double_symmetric_l1.json](double_symmetric_l1.json) | 两个相同核心单元，三处新键全为双键，左右各一层，合并并核验 |
+| [donor_pi_acceptor.json](donor_pi_acceptor.json) | 两层双臂，第一层限定噻吩，第二层左右分别限定供体和受体 |
+| [star.json](star.json) | 一个核心接三个臂 |
+| [closure.json](closure.json) | 三个单元首尾闭环 |
+| [fusion.json](fusion.json) | 两个芳香单元共享一条边 |
+| [motif.json](motif.json) | 匹配芳基卤化物和芳基硼酸的连接位点 |
+| [example_csv_to_products.json](example_csv_to_products.json) | 上游自带的双臂两层示例，含 `clean: true`，每类核心选一个，每次最多保留 200 个产物 |
 
-所有路径相对于运行命令的当前目录（通常是项目根目录）。
+部分上游示例引用外部片段库，如 `all_double_symmetric.json`。这类文件需要先提供其指定的 SQLite 库。
 
-## 示例
+## 输入、导入与保存
 
-```bash
-python3 scripts/run_assembly_from_control.py controls/all_double_symmetric.json
-```
+- `input_csv` 为 UTF-8 CSV，允许 BOM。默认查找 `smiles` 和可选的 `name`，可用 `ingest.smiles_col`、`name_col` 改名。仅在明确配置 `ingest.id_col` 时沿用输入 ID，其余情况按分子身份生成稳定 ID。结构重复时复用片段库已有记录。
+- `frag_db` 保存片段、导入状态和原始坐标。`prod_db` 保存每次装配用到的片段及产物。提供 CSV 时两个路径必须不同。若只使用已有库，省略 `input_csv`，提供 `frag_db`。兼容旧键名 `csv`、`source_db`、`db`，同一个字段只写一种名字。
+- `fragments` 推荐在 CSV 模式写 `"input"`，限定本次 CSV 的结构，包括已在片段库出现的重复行。`"all"` 会使用片段库的全部记录。也可写 ID 列表，明确引用的核心及候选会一并导入。`assembly.fragment_ids` 单独限定延伸片段，缺省为全部已导入的 ID。
+- `ingest.method` 可用 `"ff"`、`"none"`、`"auto"`、`"xtb"`。控制文件默认 `"ff"`。`ff` 默认 MMFF，缺少参数时回退 UFF。`ff_max_iters` 设置迭代上限。`strict: true` 有一行失败即停止组合。`workers` 控制导入并行度。外部 xTB 需自行安装，可设置 `xtb_bin`、`xtb_gfn` 和 `require_xtb`。
+- `clean` 默认 `false`。`true` 会清除本次写入的已有产物库、WAL 和 SHM。建议使用新的输出目录。`parallel_runs` 默认 1，可并行不同核心或层数。`assembly.n_workers` 控制单次运行的工作进程或线程。
+- 运行默认自动生成编号。仅有一个核心和一种层数时才能指定固定 `run_id`。已存在的运行编号不能复用。
 
-当前示例生成 core=38 + 片段5、layers=2 的对称产物；其中
-`C64H34N10O10` 产物是用户要求的“第一层/第二层片段之间双键”结构。
+## 核心和键级
 
-## 只存数据库，按需导出
-
-组合控制文件不要写 `output`：
-
-```bash
-python3 scripts/run_assembly_from_control.py controls/all_double_symmetric.json
-```
-
-需要文件时再从 DB 读取，不会重跑组合：
-
-```bash
-python3 scripts/export_products.py --db runs/control_all_double/all_double.db --run-id latest \
-  --formula C64H34N10O10 --out-sdf target.sdf --out-csv target.csv --out-png target.png
-```
-
-## 全部片段组合
-
-`fragments: "all"` 导入全部片段；`assembly.fragment_ids` 省略/null 表示片段库全部参与。
-全片段的层数增长极快，务必设置 `max_states_per_layer` / `max_products`；全库两层不适合本地全量跑。
-示例见 `controls/all_fragments_layers1.json`。
-
-## 示例控制文件
-
-可直接运行的最小示例：[`example_symmetric_auto_core.json`](example_symmetric_auto_core.json)
-
-```bash
-uv run python scripts/run_assembly_from_control.py controls/example_symmetric_auto_core.json
-```
-
-它使用 `source_db` 中的全部片段，自动选择单片段/双片段对称 core，跑 2 层对称组合，
-只写 `db` 指定的 SQLite；不配置 `output`，所以不会生成 CSV/SDF/PNG。复制后改
-`source_db`、`db`、`fragment_ids`、`layers`、`max_states_per_layer`、`max_products`
-等即可。
-
-
-## CSV → 片段库 → 产物库（只传控制文件）
-
-`input_csv` 模式下，运行器会依次完成：导入 CSV 到 `frag_db` → 从 frag_db 导入片段到 `prod_db` → 自动选择 core → 组合 → 只写 prod_db。
-
-示例：[`example_csv_to_products.json`](example_csv_to_products.json)
+在 `auto_core` 和 `assembly.core` 中选一种。`double` 表示**两个片段**。另用数值 `2` 表示**双键**。
 
 ```json
 {
-  "input_csv": "examples/fragments.csv",
-  "frag_db": "runs/example_csv_pipeline/fragments.db",
-  "prod_db": "runs/example_csv_pipeline/products.db",
-  "clean": true,
-  "fragments": "all",
-  "ingest": {"method": "ff", "workers": 4},
-  "auto_core": {"types": ["single", "double"], "max_per_type": 1},
-  "assembly": {"layers": 2, "symmetric": true, "n_workers": 4,
-               "max_states_per_layer": 120, "max_products": 200,
-               "dedupe_against_db": false}
+  "auto_core": {
+    "types": ["double"],
+    "join_bond_type": 2,
+    "open_bond_type": 2,
+    "opposite_units": true,
+    "all_sites": true,
+    "max_per_type": "all",
+    "dedupe_cores": true
+  },
+  "assembly": {
+    "layers": 1,
+    "symmetric": true,
+    "splice": {"bond_type": 2},
+    "layer_rules": {"both": [{"bond_order": 2}]},
+    "verify_3d_c2": true,
+    "c2_3d_tolerance": 0.5
+  }
 }
 ```
+
+上面是核心与组装部分，实际运行还需完整控制文件的输入和输出字段。
+
+- `types` 可选 `single` 或 `double`。`join_bond_type` 约束两个核心单元的连接。`open_bond_type` 约束第一层的核心开放位点。`opposite_units` 让两个开放位点分布在不同核心单元上。`splice.bond_type` 对臂的拼接统一限定键级，核心未明确指定时也使用该设置。
+- `all_sites` 枚举可交换的开放位点对。`dedupe_cores` 合并等价的核心连接，不会删除所有等价开放路径。`max_per_type` 默认每类取 1，`"all"` 表示不限制。`pick_mode` 默认 `"best"`，按开放位点间距降序，也可用 `"sequential"` 或 `"random"` 和 `pick_seed`。
+- 固定核心使用 `assembly.core.units`，例如 `{"units":["hub"],"open_sites":[0,3]}`。两个单元还要用 `"joins":[[0,0]]` 指定各自在原片段中的位点序号。`open_sites` 为核心连接后剩余位点列表中的两个序号。**位点序号从 0 开始，与原子序号是两套编号**。
+- 内置 C–H 规则按有效氢数成键。双方各 1 个有效氢形成单键，双方各 2 个有效氢形成双键。混合键级、甲基和乙基中的 `R–CH2–CH3` 亚甲基不参与这类拼接。末端 `=CH2` 默认视作 1 个有效氢，可通过 `allow_unsaturated_2h_as_1h` 关闭。键级 `0` 自动判断，`1` 或 `2` 只接受匹配位点。
+
+## 分层和搜索
+
+`assembly.layers` 是**每个臂**的层数，可用 `[1,2]` 分别运行。双臂对称模式最少一层。`symmetric: true` 要求相同片段及相同的有序接入和延伸模板，并验证整个分子图可交换两臂。`verify_3d_c2` 可再检查最终重原子坐标的近似 180° 旋转对称性，默认关闭。
+
+- `roles` 将名称映射至片段 ID 列表。`layer_rules` 支持 `both`、`L`、`R`，列表从第一层起向外排列。显式的左右列表分别覆盖 `both`。对称模式要求每层左右规则相同。可使用 `role`、`fragment_ids`、`bond_order`、`parent_smarts`、`attach_smarts`、`growth_smarts` 和 `conjugated`。SMARTS 的 `:1` 标记匹配位点，未标记时用首个原子。末层没有后续延伸位点。
+- `conjugated` 要求单键连接端满足芳香或 sp/sp² 条件，内层检查片段内可连续到达的 π 路径。`assess.min_pi_fraction` 和 `min_pi_atoms` 控制最大连续共轭子图的警告阈值。
+- `growth_site_strategy` 可选拓扑最远 `"farthest"`、首个 `"first"`、所有不等价位点对 `"all"`。`sampling_strategy` 默认 `"stratified"`，可改为 `"ordered"`。
+- `max_splice_jobs` 限制每个 run 的臂拼接尝试数。一次对称生长最多计两次，不含核心筛选、扭转采样和 E/Z 赋值。`max_states_per_layer` 限制中间态，`max_products` 只限制保留的终产物。省略即不限制。汇总的 `truncated`、`budget_exhausted`、`stereo_truncated`、`conformer_truncated` 可检查搜索是否受限。
+
+## 几何和立体结构
+
+`enumerate_ez` 默认开启。仅枚举尚未指定且可区分的非环双键，保持已指定立体信息。`max_stereoisomers` 默认每条路径最多 16 种原始赋值。`max_conformers_per_product` 默认同批每个结构最多评估 4 个候选路径。先比 `pass`、`warn`、`reject`，再比总分、碰撞、扭转、可用的松弛能量和 C2 偏差。
+
+`assess.relax` 默认关闭。开启后使用 MMFF 或 UFF，`relax_radius` 以 Å 为单位，超出所有新键端点半径的原子固定。`relax_max_iters` 控制最大迭代数。优化收敛后重新评分并导出对应坐标。未收敛或翻转双键时使用原坐标，记录 `RELAX_FAILED`。`junction_max_dihedral` 统计适用的芳环连接，`double_planarity_deviation` 记录双键碳局部键角和与 360° 的最大偏差。
+
+可选 `assembly.ff_filter` 或 `assembly.xtb_filter` 在每次臂拼接后优化，并在最终构型复查 `max_dihedral_deg`，同一步只选一种。自动核心用 `auto_core.ff_filter` 或 `auto_core.xtb_filter` 单独配置。显式核心默认沿用臂设置。`splice.sample_select: "energy"` 配合启用的过滤器按优化能量筛选初始扭转角。双键仅使用两种平面起始取向。
+
+## 其他拓扑
+
+`assembly.core.edges` 按显式连接一次性组图，要求 `layers: 0`、`symmetric: false`。此模式整图嵌入和优化，不支持逐层规则和逐步过滤器。引用均为原始单元序号和位点序号。
+
+| `kind` | `a` 和 `b` | 作用 |
+|---|---|---|
+| `couple` 或省略 | `[单元, 位点]` | 按有效氢数连接，可闭环和分支 |
+| `fuse` | `[单元, 位点1, 位点2]` | 对齐相邻的芳香 C–H 边，合并两端原子 |
+| `reaction` | `[单元, 匹配序号]` | 按 `template` 从两个片段移去指定基团后连接 |
+
+内置模板有 `aryl_halide_boronic_acid`、`aryl_halide_amine`。自定义 `core.reaction_templates` 将名称映射至两个 SMARTS。`:1` 为保留原子，`:2` 为与其相邻、沿非环单键切除的基团起点。模板只描述图编辑。
+
+## 导出、回放和复跑
+
+- `output.csv`、`sdf`、`png`、`summary_json` 均可选。`merge_runs: true` 将本次多个 run 写入同一组文件。`unique_structures: true` 在全量回放通过后按 InChIKey 去重，缺失时按规范 SMILES。`verified_records` 为合并前核验条数，`redundant_records` 为合并掉的等价路径，`products` 为最终保留条数。
+- `assembly.store_rejected: true` 可保存拒绝记录，控制文件导出仍只包含 `pass` 和 `warn`。`dedupe_against_db: true` 跳过库内历史合格结构。设为 `false` 适合比较不同运行，同时避免第二次导出变空。
+- schema 3 的 `molecules` 视图按身份汇总记录。`products` 按 run 和路径保留核心、臂、终产物，`conformers` 保存候选装配坐标、评分及来源，`runs` 保存配置和统计。装配回放验证分子图和来源，几何优化结果以库中保存的坐标为准。
+- 单独导出已有 run 时可运行下方命令。`latest` 仅指最近的一个 run。跨多个核心的合并结果请使用控制文件 `output`。
 
 ```bash
-uv run python scripts/run_assembly_from_control.py controls/example_csv_to_products.json
+.venv/bin/python scripts/export_products.py --db runs/double_demo/products.db --run-id latest \
+  --out-sdf runs/double_demo/last.sdf --out-csv runs/double_demo/last.csv
 ```
 
-- 路径相对当前目录（通常是项目根目录）；
-- `input_csv` 的新片段默认自动生成唯一 12 位 UUID ID（如 `9e5466eed8a8`）；CSV 的 `id` 列默认既不作 `fragment_id` 也不作 `name`；没有 `name`/`title` 列时 `name` 为空；
-- 片段 3D 获取默认 `ff`（MMFF），不需要 xTB；
-- 同一 `frag_db` 可反复导入不同 CSV，InChIKey 去重；
-- 组合阶段只写 `prod_db`，需要 SDF/CSV/PNG 时再用 `export_products.py`。
+针对 `A=B=B=A` 的单层全双键任务，启用 `merge_runs` 和 `unique_structures` 并同时导出 CSV、SDF 后可单独复核。
 
-
-## =CH2 作为 1H 单键位点
-
-默认启用；片段侧和组合侧都默认按 1H 位点处理。若需恢复旧规则（排除 =CH2），显式设为 false：
-
-```json
-"ingest": {
-  "allow_unsaturated_2h_as_1h": false
-},
-"assembly": {
-  "splice": {"allow_unsaturated_2h_as_1h": false}
-}
+```bash
+.venv/bin/python scripts/audit_double_l1.py controls/double_symmetric_l1.json > runs/double_demo/audit.json
 ```
 
-已有片段库需要 `"overwrite": true` 重新导入，才会把 `=CH2` 重新识别为 1H 位点。
-
-## core 过滤失败跳过
-
-auto_core 的某个两片段 core 在构建/MMFF/xTB 过滤阶段失败时，控制文件会跳过该 core，
-继续尝试下一个候选；全部失败才报错。
-
-## 片段 ID 规则
-
-- CSV 的 `id` 列默认**不**作为 `fragment_id`，也不作为 `name`；只有显式配置 `ingest.id_col` 才使用指定列；
-- 无 id 时自动生成 `<name>-<hash8>`；
-- 相同 InChIKey 的重复片段默认跳过（`overwrite:true` 会覆盖并保留原 ID）；
-- 复用已有 `fragment_id` 但 InChIKey 不同会 FAILED，不会覆盖旧片段。
-
-## auto_core 双键 join
-
-双片段 core 默认按位点 H 数自动决定单/双键。限制只用能形成双键的位点：
-
-```json
-"auto_core": {
-  "types": ["double"],
-  "max_per_type": "all",
-  "all_sites": true,
-  "join_bond_type": 2
-}
-```
-
-或使用别名：
-
-```json
-"double_bond_only": true
-```
-
-含义：两个 join 位点都必须是有 2H 的饱和碳；`=CH2` 现在按 1H 单键位点处理，不满足双键条件。
-该选项只限制 join 位点；join 之后的开放位点仍按位点对称性和 H 数规则选择。
-
-## auto_core core 结构去重
-
-`dedupe_cores` 默认已经是 `true`，通常无需显式写出：
-
-```json
-"auto_core": {
-  "types": ["single", "double"],
-  "max_per_type": "all",
-  "all_sites": true,
-  "pick_mode": "random",
-  "pick_seed": 42
-}
-```
-
-流程：生成 core 候选 → 按 core 分子结构（InChIKey）去重 → 为唯一 core 枚举 open_sites → pick_mode/max_per_type → 后续 arm。
-
-`all_sites=true` 时同一 core 结构仍会保留**所有**对称 open_sites 组合；`all_sites=false` 时每个唯一 core 只取开放距离最大的一对。去重对象是 core 分子结构，不是 open_sites 组合。
-
-## core 与层过滤器分工
-
-- `auto_core.xtb_filter` / `auto_core.ff_filter`：**只优化/过滤两片段 core 的 join**；
-- `assembly.xtb_filter` / `assembly.ff_filter`：优化/过滤后续每层左右 splice；
-- 没有 `auto_core` 的显式 core（`assembly.core`）：仍沿用 assembly 过滤器同时处理 core 与层（兼容旧配置）。
-
-只优化 core、不优化后续层：
-
-```json
-"auto_core": {
-  "types": ["double"],
-  "max_per_type": "all",
-  "all_sites": true,
-  "ff_filter": {
-    "enabled": true,
-    "ff": "MMFF",
-    "max_dihedral_deg": 60,
-    "max_iters": 500
-  }
-},
-"assembly": {
-  "layers": 1,
-  "symmetric": true,
-  "ff_filter": {"enabled": false},
-  "xtb_filter": {"enabled": false}
-}
-```
-
-core 过滤器失败时按 core 级处理：跳过该 core，继续其他 core。
-单片段 core 没有 join，auto_core 的 core 过滤器不会执行。
-
-## torsion 采样能量择优
-
-在 `assembly.splice` 中设置：
-
-```json
-"splice": {
-  "torsion_samples": 24,
-  "sample_select": "energy"
-}
-```
-
-- `sample_select: "geometry"`（默认）：用位阻启发式选一个角度；
-- `sample_select: "energy"`：对每个采样角度构建候选，分别用该阶段启用的 FF/xTB 优化，按
-  `(能量最小, clash_count 最小, min_contact_ratio 最大, 角度最小)` 选择。
-
-core 使用 `auto_core.ff_filter` / `auto_core.xtb_filter`；每层使用
-`assembly.ff_filter` / `assembly.xtb_filter`。如果该阶段没有启用过滤器，则不会进行
-能量采样（仍按 geometry 启发式）。
-
-代价是每个 splice 的优化次数变为约 `torsion_samples` 倍；使用 xTB 时开销尤其大。
-
-
-## auto_core.symmetric
-
-`auto_core.symmetric` 可覆盖 `assembly.symmetric`：
-
-```json
-"auto_core": {
-  "symmetric": true,
-  "types": ["double"],
-  "max_per_type": "all",
-  "all_sites": true
-}
-```
-
-不写时继承 `assembly.symmetric`。自动 core 本身按对称位点选择；通常设置为 `true`。
-
-## 对称性检查（symmetric）
-
-对称模式下每层会执行：
-
-1. 将 `(attach, growth)` 作为**有序位点对**判断左右片段拷贝是否处于同一片段自同构轨道；
-2. 左右臂拼接/优化后检查整个分子图能否交换两臂，失败记 `symmetry_rejected`；
-3. 可选 `verify_3d_c2: true`：额外用 Kabsch 检查近似 180° 三维 C2 旋转，阈值 `c2_3d_tolerance`（Å），失败记 `symmetry_3d_rejected`。
-
-```json
-"assembly": {
-  "symmetric": true,
-  "verify_3d_c2": false,
-  "c2_3d_tolerance": 0.5
-}
-```
-
-三维 C2 默认关闭：图对称只保证连接关系，不保证优化后的空间坐标严格满足 C2；打开后通常会过滤掉较多候选。
+复核会断开三条新键，恢复氢并核对片段连接图，独立检查分子身份、数据库坐标、重原子二阶映射和 C2 偏差。图映射超过 100,000 个时报告上限。
