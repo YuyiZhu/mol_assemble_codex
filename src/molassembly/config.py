@@ -45,6 +45,7 @@ class SpliceConfig:
     # 新键轴二面角采样数（0/1 = 不优化）；geometry=按位阻启发式选一个角度；
     # energy=每个角度先优化，再按 (能量, clash_count, -min_contact_ratio, 角度) 择优
     torsion_samples: int = 24
+    aromatic_planarity_weight: float = 0.08  # 无碰撞芳环的 sin²(扭转角) 惩罚，0 关闭
     sample_select: str = "geometry"
 
 
@@ -170,6 +171,8 @@ class AssemblyConfig:
     min_inner_sites: int = 2             # 内层片段至少需要的潜在位点数量
     allow_terminal_monotopic: bool = True   # 最外层允许只有 1 个位点的片段
     growth_site_strategy: str = "farthest"  # farthest(拓扑最远) | first | all
+    roles: dict[str, list[str]] = field(default_factory=dict)
+    layer_rules: dict[str, list[dict]] = field(default_factory=dict)
     enumerate_ez: bool = True             # 终产物中可指定、尚未定义的非环双键
     max_stereoisomers: int = 16           # 每条装配路径最多尝试的 E/Z 赋值数
     max_conformers_per_product: int = 4   # 同一图保留的装配路径/构象数
@@ -248,7 +251,8 @@ def prep_config_from_dict(data: dict[str, Any] | None) -> PrepConfig:
 
 def ingest_config_from_dict(data: dict[str, Any]) -> IngestConfig:
     cfg = IngestConfig()
-    for k in ("smiles_col", "name_col", "id_col", "limit", "dry_run", "overwrite", "report_json"):
+    for k in ("smiles_col", "name_col", "id_col", "limit", "dry_run", "overwrite", "report_json",
+              "site_elements", "include_methyl", "allow_unsaturated_2h_as_1h"):
         if k in data:
             setattr(cfg, k, data[k])
     cfg.prep = prep_config_from_dict(data.get("prep"))
@@ -314,7 +318,7 @@ def assembly_config_from_dict(data: dict[str, Any]) -> AssemblyConfig:
     cfg = AssemblyConfig()
     for k in ("layers", "min_inner_sites", "allow_terminal_monotopic",
               "growth_site_strategy", "max_products", "enumerate_ez", "max_stereoisomers",
-              "max_conformers_per_product", "sampling_strategy",
+              "max_conformers_per_product", "sampling_strategy", "roles", "layer_rules",
               "max_states_per_layer", "dedupe_against_db", "assess_intermediates", "symmetric",
               "store_rejected", "store_intermediates", "n_workers", "chunk_size",
               "run_id", "fragment_ids", "verify_3d_c2", "c2_3d_tolerance"):

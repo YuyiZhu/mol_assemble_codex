@@ -261,9 +261,9 @@ def test_growth_strategy_all_enumerates_more(small_lib, tmp_path):
         r_all = run_assembly(db2, small_lib, cfg_all)
         assert r_far.ok and r_all.ok
         # 臂层 1：farthest 只取每类 1 个延伸点 = 6；
-        # all 枚举全部不同原子上的延伸位点 = 5(苯)+12(吡啶 3 类×4)+6(噻吩 2 类×3) = 23
+        # all 枚举有序位点对，对称等价的延伸点已合并。苯 3 + 吡啶 10 + 噻吩 6 = 19。
         assert r_far.stats["phase_l"]["1"] == 6
-        assert r_all.stats["phase_l"]["1"] == 23
+        assert r_all.stats["phase_l"]["1"] == 19
         assert r_all.stats["phase_l"]["1"] > r_far.stats["phase_l"]["1"]
     finally:
         db1.close()

@@ -1,0 +1,136 @@
+"""Full-junction scoring, stereochemical provenance and run-level identity."""
+import json
+import sqlite3
+
+import numpy as np
+import pytest
+from rdkit import Chem
+
+from molassembly import assess, chem, provenance
+from molassembly.assembly import run_assembly
+from molassembly.config import AssemblyConfig, AssessConfig, CoreSpec
+from molassembly.db import Database, SCHEMA_VERSION
+from molassembly.fragments import FragmentLibrary
+from molassembly.selection import extend_junctions
+
+
+def example():
+    lib = FragmentLibrary()
+    for fid, smiles in (("e", "C=C"), ("b", "c1ccccc1"), ("n", "c1ccncc1")):
+        lib.add_from_smiles(fid, smiles, fragment_id=fid)
+    return lib
+
+
+def config(**options):
+    return AssemblyConfig(core=CoreSpec(units=["b"]), layers=1, n_workers=1,
+                          fragment_ids=["b"], **options)
+
+
+def test_history_handles_hydrogens_before_carbons(mol_from_smiles):
+    m = mol_from_smiles("c1ccccc1")
+    m = Chem.RenumberAtoms(m, list(reversed(range(m.GetNumAtoms()))))
+    a, b = chem.find_coupling_sites(m)[:2]
+    splice = chem.splice_molecules(m, a, m, b)
+    assert splice.ok
+    mapped = extend_junctions([[a.atom_idx, b.atom_idx]], splice)
+    assert mapped[0] == [a.atom_idx - 1, b.atom_idx - 1]
+    assert len(mapped) == 2
+    assert all(splice.mol.GetBondBetweenAtoms(i, j) for i, j in mapped)
+
+
+def test_bad_early_dihedral_is_not_hidden(mol_from_smiles):
+    from rdkit.Chem import rdMolTransforms
+    mol = mol_from_smiles("c1ccccc1-c2ccccc2-c3ccccc3")
+    conf = mol.GetConformer()
+    rdMolTransforms.SetDihedralDeg(conf, 4, 5, 6, 7, 87.)
+    rdMolTransforms.SetDihedralDeg(conf, 10, 11, 12, 13, 25.)
+    result = assess.assess_molecule(mol, junctions=[[5, 6], [11, 12]])
+    assert result.metrics["junction_max_dihedral"] > 75 > result.metrics["junction_dihedral"]
+    assert result.metrics["junction_twists"] == 1
+    assert result.status != "pass" and "JUNCTION_TWIST" in result.flags
+    assert [j["atoms"] for j in result.details["junctions"]] == [[5, 6], [11, 12]]
+
+
+def test_rejected_record_does_not_block_future_run(tmp_path):
+    path = tmp_path / "migration.db"
+    with Database(path) as db:
+        result = run_assembly(db, example(), config(assess=AssessConfig(reject_sascore=0), store_rejected=True))
+        assert result.ok and result.stats["rejected"] == 1 and not result.final_product_ids
+    # Recreate the v2 unique index, keeping the original stored review.
+    with sqlite3.connect(path) as sql:
+        sql.execute("DROP INDEX ux_products_final_inchi")
+        sql.execute("CREATE UNIQUE INDEX ux_products_final_inchi ON products(inchi_key) WHERE kind='product'")
+        sql.execute("PRAGMA user_version = 2")
+    with Database(path) as db:
+        assert db._c().execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        for dedupe, count in [(True, 1), (True, 0), (False, 1)]:
+            result = run_assembly(db, example(), config(dedupe_against_db=dedupe))
+            assert result.ok and len(result.final_product_ids) == count
+        assert db.count_products(kind="product") == 3
+        assert db.count_products(status="reject") == 1
+
+
+def test_relax_selected_coordinates_and_failure():
+    lib = example()
+    with Database(":memory:") as db:
+        cfg = config(assess=AssessConfig(relax=True, relax_max_iters=1000))
+        result = run_assembly(db, lib, cfg)
+        product = db.get_product(result.final_product_ids[0])
+        assert product.assessment.relaxed_molblock == product.molblock
+        assert product.assessment.details["relax"]["converged"]
+        original = chem.load_molblock(db.list_conformers(product.product_id)[0]["molblock"])
+        saved = chem.load_molblock(product.molblock)
+        assert not np.allclose(original.GetConformer().GetPositions(), saved.GetConformer().GetPositions())
+        junctions = [j["atoms"] for j in product.assessment.details["junctions"]]
+        again = assess.assess_molecule(saved, junctions=junctions)
+        assert again.metrics["junction_max_dihedral"] == product.assessment.metrics["junction_max_dihedral"]
+        failed = assess.assess_molecule(original, AssessConfig(relax=True, relax_max_iters=1), junctions=junctions)
+        assert failed.relaxed_molblock is None and "RELAX_FAILED" in failed.flags
+
+
+@pytest.mark.parametrize("symmetric", [False, True])
+def test_stilbene_identity_and_provenance(symmetric):
+    lib = example()
+    cfg = config(symmetric=symmetric)
+    cfg.core.units = ["e"]
+    with Database(":memory:") as db:
+        result = run_assembly(db, lib, cfg)
+        assert result.ok, result.error
+        products = list(db.list_products(kind="product"))
+        assert len(products) == 2 and len({p.inchi_key for p in products}) == 2
+        for product in products:
+            assert product.assessment.metrics["n_undefined_stereo"] == 0
+            assert json.loads(product.seed_json)["double_stereo"]
+            assert chem.mol_properties(chem.load_molblock(product.molblock))["inchi_key"] == product.inchi_key
+            assert provenance.verify_provenance(db, lib, product.product_id)["ok"]
+            assert provenance.replay_product(db, lib, product.product_id).ok
+        cfg.enumerate_ez = False
+        r = run_assembly(db, lib, cfg)
+        assert r.ok and len(r.final_product_ids) == 1
+        assert db.get_product(r.final_product_ids[0]).assessment.metrics["n_undefined_double_stereo"] == 1
+
+
+def test_cap_after_assessment_and_conformer_selection():
+    lib = example()
+    cfg = config(max_products=1, assess=AssessConfig(allowed_elements=("C", "H")))
+    cfg.fragment_ids = ["n", "b"]
+    with Database(":memory:") as db:
+        result = run_assembly(db, lib, cfg)
+        assert result.ok and len(result.final_product_ids) == 1
+        assert result.stats["rejected"] > 0
+        assert db.get_product(result.final_product_ids[0]).formula == "C18H14"
+    cfg.assess = AssessConfig()
+    cfg.max_products = None
+    with Database(":memory:") as db:
+        result = run_assembly(db, lib, cfg)
+        assert result.ok and result.stats["assessed_conformers"] > result.stats["assessed"]
+        multiple = 0
+        for pid in result.final_product_ids:
+            records = db.list_conformers(pid)
+            if not records:
+                continue
+            multiple += 1
+            assert records[0]["status"] == db.get_product(pid).status
+            assert records[0]["molblock"] == db.get_product(pid).molblock
+            assert records[0]["route"]["parent_product_id"] == db.get_product(pid).parent_id
+        assert multiple > 0

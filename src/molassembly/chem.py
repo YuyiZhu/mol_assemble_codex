@@ -584,6 +584,7 @@ def _best_torsion_angle(
     xb_idx: int,
     *,
     samples: int,
+    aromatic_planarity_weight: float = 0.,
     leaving_parent: Sequence[int] = (),
     leaving_fragment: Sequence[int] = (),
 ) -> tuple[float, int, float]:
@@ -638,6 +639,18 @@ def _best_torsion_angle(
     angles = (np.arange(samples, dtype=np.float64) * (2.0 * math.pi / samples))
     Rstack = np.stack([_rotation_about_axis(axis, float(a)) for a in angles])
 
+    # Reward conjugation only for clash-free aromatic joins. A pure max-min
+    # clearance objective tends to place every phenyl ring perpendicular.
+    penalty = np.zeros(samples)
+    if (aromatic_planarity_weight > 0 and parent_mol.GetAtomWithIdx(xa_idx).GetIsAromatic()
+            and fragment_mol.GetAtomWithIdx(xb_idx).GetIsAromatic()):
+        def normal(m, idx, xyz):
+            ring = max((r for r in m.GetRingInfo().AtomRings() if idx in r), key=len, default=())
+            return _plane_normal(xyz[list(ring)])
+        na, nb = normal(parent_mol, xa_idx, parent_pts), normal(fragment_mol, xb_idx, frag_pts)
+        if na is not None and nb is not None:
+            cosines = np.clip((Rstack @ nb) @ na, -1., 1.)
+            penalty = float(aromatic_planarity_weight) * (1. - cosines ** 2)
     best: tuple[tuple[float, float, float], float, int, float] | None = None
     batch = max(1, int(2_000_000 // max(1, p_pts.shape[0] * rel.shape[0] * 3)))
     batch = min(batch, samples)
@@ -653,7 +666,10 @@ def _best_torsion_angle(
         ratio_masked = np.where(mask, ratio, np.inf)
         min_ratio = ratio_masked.reshape(stop - start, -1).min(axis=1)
         for k in range(stop - start):
-            key = (float(clash_count[k]), -float(min_ratio[k]), float(angles[start + k]))
+            clearance = float(min_ratio[k])
+            if clash_count[k] == 0 and penalty[start + k] > 0:
+                clearance = min(clearance, 1.08) - float(penalty[start + k])
+            key = (float(clash_count[k]), -clearance, float(angles[start + k]))
             if best is None or key < best[0]:
                 best = (key, float(angles[start + k]), int(clash_count[k]), float(min_ratio[k]))
     assert best is not None
@@ -720,7 +736,7 @@ def _plane_normal(coords: np.ndarray) -> np.ndarray | None:
         _, singular, vh = np.linalg.svd(pts - centroid)
     except np.linalg.LinAlgError:  # pragma: no cover
         return None
-    if len(singular) < 3 or float(singular[-1]) <= 1e-12:
+    if len(singular) < 2 or float(singular[1]) <= 1e-12:
         return None
     normal = vh[-1]
     norm = float(np.linalg.norm(normal))
@@ -943,6 +959,7 @@ def splice_molecules(
             angle, _, _ = _best_torsion_angle(
                 parent, fragment, parent_site.atom_idx, fragment_site.atom_idx,
                 samples=int(cfg.torsion_samples),
+                aromatic_planarity_weight=cfg.aromatic_planarity_weight,
                 leaving_parent=[int(parent_site.h_idx)],
                 leaving_fragment=[int(fragment_site.h_idx)],
             )

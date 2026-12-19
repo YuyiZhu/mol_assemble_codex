@@ -23,6 +23,7 @@ from .config import (
     IngestConfig,
     PrepConfig,
     assembly_config_from_dict,
+    splice_config_from_dict,
     ff_filter_config_from_dict,
     xtb_filter_config_from_dict,
 )
@@ -229,6 +230,7 @@ class ControlFileRunner:
                 "core_id": core.core_id,
                 "units": list(core.units),
                 "joins": [list(j) for j in core.joins],
+                "join_bond_type": core.join_bond_type,
                 "open_sites": list(core.open_sites or []),
             }
         config = assembly_config_from_dict(assembly)
@@ -304,7 +306,9 @@ class ControlFileRunner:
                     pick_mode=pick_mode,
                     pick_seed=pick_seed,
                     join_bond_type=join_bond_type,
-                    dedupe_cores=dedupe_cores,
+                    dedupe_cores=dedupe_cores, splice=splice_config_from_dict(assembly.get("splice")),
+                    open_bond_type=int(auto.get("open_bond_type", 0)) if isinstance(auto, dict) else 0,
+                    opposite_units=bool(auto.get("opposite_units", False)) if isinstance(auto, dict) else False,
                 ).select()
                 if not cores:
                     raise ControlFileError("auto_core 未从片段库找到对称 core")
@@ -369,7 +373,7 @@ class ControlFileRunner:
             run_ids = set(report.run_ids)
             report.products = [
                 product for product in target.list_products(kind="product", limit=None)
-                if product.run_id in run_ids
+                if product.run_id in run_ids and product.status != "reject"
             ]
             for product in report.products:
                 verification = provenance.verify_provenance(target, library, product.product_id)

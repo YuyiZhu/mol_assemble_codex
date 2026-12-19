@@ -33,7 +33,7 @@ from typing import Any, Callable, Iterable, Sequence, TYPE_CHECKING
 
 from rdkit import Chem
 
-from . import chem, provenance, selection
+from . import chem, provenance, selection, templates
 from .config import AssemblyConfig, PrepConfig, config_to_dict
 from .fragments import FragmentLibrary
 from .models import (
@@ -41,7 +41,6 @@ from .models import (
     OpenSite,
     ProductRecord,
     SiteRef,
-    SiteSpec,
     Status,
     atom_sources_from_json,
     atom_sources_to_json,
@@ -56,50 +55,6 @@ logger = logging.getLogger(__name__)
 _MAX_PARENT_CACHE = 32
 _SIDE_L = "L"
 _SIDE_R = "R"
-
-
-# --------------------------------------------------------------------------- #
-# 片段计划（主进程枚举用）
-# --------------------------------------------------------------------------- #
-@dataclass
-class FragmentPlan:
-    """参与组合的片段的可枚举方案（attachment 对称类 + 延伸位点候选）。"""
-
-    fragment_id: str
-    n_sites: int
-    attach_classes: list[SiteSpec] = field(default_factory=list)
-    #: attach_atom_idx -> 下一代延伸位点候选（None 表示末端）
-    growth: dict[int, list[SiteSpec]] = field(default_factory=dict)
-
-    @property
-    def can_inner(self) -> bool:
-        return any(self.growth.get(s.atom_idx) for s in self.attach_classes)
-
-
-def _build_plans(library: FragmentLibrary, config: AssemblyConfig, fragment_ids: Sequence[str]) -> dict[str, FragmentPlan]:
-    plans: dict[str, FragmentPlan] = {}
-    for fid in fragment_ids:
-        frag = library.get(fid)
-        if not frag.sites:
-            logger.warning("片段 %s 没有偶联位点，跳过", fid)
-            continue
-        mol = chem.load_molblock(frag.molblock)
-        attach_classes = chem.unique_site_classes(frag.sites)
-        growth: dict[int, list[SiteSpec]] = {}
-        for site in attach_classes:
-            growth[site.atom_idx] = chem.growth_site_options(
-                mol, frag.sites, site, config.growth_site_strategy
-            )
-        plan = FragmentPlan(
-            fragment_id=fid,
-            n_sites=len(frag.sites),
-            attach_classes=attach_classes,
-            growth=growth,
-        )
-        if not plan.can_inner and len(frag.sites) >= config.min_inner_sites:
-            logger.warning("片段 %s 名义上有 >=%d 位点但无可延伸位点组合", fid, config.min_inner_sites)
-        plans[fid] = plan
-    return plans
 
 
 # --------------------------------------------------------------------------- #
@@ -404,18 +359,15 @@ def _worker_splice_chunk(task: dict) -> list[dict]:
                 if atom_new is None or h_new is None:  # pragma: no cover - 不应发生
                     continue
                 others.append([int(atom_new), int(h_new), open_site.side])
-            growth: list | None = None
-            if job.get("growth_atom") is not None:
-                g_atom_old = splice.num_parent_atoms + int(job["growth_atom"])
-                g_h_old = splice.num_parent_atoms + int(job["growth_h"])
-                g_atom = splice.merged_to_final.get(g_atom_old)
-                g_h = splice.merged_to_final.get(g_h_old)
-                if g_atom is not None and g_h is not None:
-                    growth = [int(g_atom), int(g_h), str(job["side"])]
-            if phase == _SIDE_L:
-                new_open = ([growth] if growth else []) + others
-            else:
-                new_open = others + ([growth] if growth else [])
+            # A change of continuation site does not change this 3D splice.
+            # Branch the open-site state only after filtering and mapping once.
+            continuations = []
+            for atom, h in job["extensions"]:
+                mapped = [splice.merged_to_final[splice.num_parent_atoms + index] for index in (atom, h)]
+                growth = [*mapped, job["side"]]
+                continuations.append(([growth] + others) if phase == _SIDE_L else (others + [growth]))
+            if not continuations:
+                continuations.append(others)
 
             base.update(
                 {
@@ -428,7 +380,7 @@ def _worker_splice_chunk(task: dict) -> list[dict]:
                     "n_atoms": int(splice.n_atoms),
                     "n_heavy_atoms": int(splice.n_heavy_atoms),
                     "atom_sources_rle": atom_sources_to_json(sources),
-                    "open_sites": new_open,
+                    "open_sites": continuations[0],
                     "route": task.get("route", []) + [fragment_id],
                     "junctions": selection.extend_junctions(task.get("junctions", []), splice),
                     "junction_atoms": [int(splice.junction.parent_atom), int(splice.junction.fragment_atom)] if splice.junction else [],
@@ -439,6 +391,10 @@ def _worker_splice_chunk(task: dict) -> list[dict]:
                 base.update(xtb_meta)
             if ff_meta:
                 base.update(ff_meta)
+            out.append(base)
+            for extra in continuations[1:]:
+                out.append({**base, "open_sites": extra, "reused_splice": True})
+            continue
         except Exception as exc:  # noqa: BLE001
             base["ok"] = False
             base["error"] = f"{type(exc).__name__}: {exc}"
@@ -489,14 +445,7 @@ class _Runner:
         self.n_workers = max(1, int(n_workers))
         self._library_payload = library.to_payload()
         self._worker_cfg = {
-            "splice": {
-                "target_bond_length": config.splice.target_bond_length,
-                "bond_type": config.splice.bond_type,
-                "sanitize": config.splice.sanitize,
-                "torsion_samples": config.splice.torsion_samples,
-                "sample_select": str(config.splice.sample_select),
-                "allow_unsaturated_2h_as_1h": bool(config.splice.allow_unsaturated_2h_as_1h),
-            },
+            "splice": asdict(config.splice),
             "assess": _assess_config_to_dict(config),
             "xtb_filter": {
                 "enabled": bool(config.xtb_filter.enabled),
@@ -616,14 +565,14 @@ def _dedupe_results(results: Iterable[dict], *, seen: set[Any], stats: dict) -> 
     """
     kept: list[dict] = []
     for res in results:
-        xtb_check = str(res.get("xtb_check") or "")
+        xtb_check = "" if res.get("reused_splice") else str(res.get("xtb_check") or "")
         if xtb_check == "accepted":
             stats["xtb_opt"] = stats.get("xtb_opt", 0) + 1
         elif xtb_check == "rejected":
             stats["xtb_rejected"] = stats.get("xtb_rejected", 0) + 1
         elif xtb_check == "error":
             stats["xtb_fail"] = stats.get("xtb_fail", 0) + 1
-        ff_check = str(res.get("ff_check") or "")
+        ff_check = "" if res.get("reused_splice") else str(res.get("ff_check") or "")
         if ff_check == "accepted":
             stats["ff_opt"] = stats.get("ff_opt", 0) + 1
         elif ff_check == "rejected":
@@ -635,7 +584,7 @@ def _dedupe_results(results: Iterable[dict], *, seen: set[Any], stats: dict) -> 
             if stats.get("splice_fail", 0) <= 3:
                 logger.warning("拼接失败示例：%s", str(res.get("error"))[:200])
             continue
-        stats["splice_ok"] += 1
+        stats["splice_ok"] += int(not res.get("reused_splice"))
         identity = str(res.get("inchi_key") or res.get("smiles") or "")
         if not identity:
             stats["missing_identity"] += 1
@@ -657,7 +606,7 @@ def _dedupe_results(results: Iterable[dict], *, seen: set[Any], stats: dict) -> 
 
 def _build_job_tasks(
     states: Sequence[dict],
-    plans: dict[str, FragmentPlan],
+    library: FragmentLibrary,
     candidates: Sequence[str],
     config: AssemblyConfig,
     *,
@@ -666,39 +615,31 @@ def _build_job_tasks(
 ) -> list[dict]:
     tasks: list[dict] = []
     chunk_size = max(1, int(config.chunk_size))
+    if not states:
+        return tasks
+    depth_field = "depth_l" if phase == _SIDE_L else "depth_r"
+    rule = templates.rule_at(config, phase, int(states[0][depth_field]) + 1)
+    plans = [(fid, plan) for fid in candidates for plan in
+             templates.plan_fragment(library.get(fid), config, rule, terminal)]
+    if not plans:
+        return []
     for state in states:
         jobs: list[dict] = []
-        for fid in candidates:
-            plan = plans.get(fid)
-            if plan is None or not plan.attach_classes:
+        parent = chem.load_molblock(state["molblock"])
+        order = templates.parent_order(parent, int(state["open_sites"][0][0]), rule, config)
+        if not order:
+            continue
+        for fid, plan in plans:
+            if plan.attach.h_count != order:
                 continue
-            if terminal:
-                if not config.allow_terminal_monotopic and plan.n_sites < max(2, int(config.min_inner_sites)):
-                    continue
-                attach_classes = plan.attach_classes
-                growth_for = {site.atom_idx: [None] for site in attach_classes}
-            else:
-                if not plan.can_inner or plan.n_sites < int(config.min_inner_sites):
-                    continue
-                attach_classes = plan.attach_classes
-                growth_for = plan.growth
-            for site in attach_classes:
-                growth_opts = growth_for.get(site.atom_idx) or []
-                for growth in growth_opts:
-                    jobs.append(
-                        {
-                            "fragment_id": fid,
-                            "attach_atom": int(site.atom_idx),
-                            "attach_h": int(site.h_idx),
-                            "growth_atom": int(growth.atom_idx) if growth is not None else None,
-                            "growth_h": int(growth.h_idx) if growth is not None else None,
-                            "used_open_index": 0,
-                            "side": _SIDE_L if phase == _SIDE_L else _SIDE_R,
-                            "depth_l": int(state["depth_l"]) + (1 if phase == _SIDE_L else 0),
-                            "depth_r": int(state["depth_r"]) + (1 if phase == _SIDE_R else 0),
-                            "layer": int(config.layers),
-                        }
-                    )
+            jobs.append({
+                "fragment_id": fid, "attach_atom": plan.attach.atom_idx, "attach_h": plan.attach.h_idx,
+                "extensions": [(s.atom_idx, s.h_idx) for s in plan.growth],
+                "used_open_index": 0, "side": phase,
+                "depth_l": int(state["depth_l"]) + int(phase == _SIDE_L),
+                "depth_r": int(state["depth_r"]) + int(phase == _SIDE_R),
+                "layer": int(config.layers),
+            })
         if not jobs:
             continue
         for start in range(0, len(jobs), chunk_size):
@@ -936,6 +877,7 @@ def run_assembly(
 
     try:
         selection.validate(config)
+        templates.validate_rules(config, library)
         if config.layers < 0:
             raise ValueError("layers 必须 >= 0")
         if not config.store_intermediates and config.layers > 0:
@@ -1069,26 +1011,17 @@ def run_assembly(
             seed.n_heavy_atoms = int(props["n_heavy_atoms"])
 
         # 3) 片段枚举计划 / 候选片段
-        plans = _build_plans(library, config, candidate_ids)
-        candidates = [fid for fid in candidate_ids if fid in plans]
-        inner_candidates = [
-            fid for fid in candidates
-            if plans[fid].n_sites >= int(config.min_inner_sites) and plans[fid].can_inner
-        ]
-        if config.layers >= 1 and not candidates:
+        candidates = list(dict.fromkeys(candidate_ids))
+        if config.layers and not candidates:
             raise ValueError("没有可参与组合的片段")
-        terminal_min_sites = 2 if not config.allow_terminal_monotopic else 1
-        terminal_ok = [fid for fid in candidates if plans[fid].n_sites >= terminal_min_sites]
-        if config.layers >= 1 and not terminal_ok:
-            raise ValueError(
-                f"没有可用作最外层的片段（allow_terminal_monotopic=False 时需要 >= "
-                f"{max(2, int(config.min_inner_sites))} 个位点）"
-            )
-        if config.layers >= 2 and not inner_candidates:
-            # 只有 >=2 层时才存在"内层"（1 层时片段就在最外层，允许单点端基）
-            raise ValueError(
-                f"没有可用作内层的片段（需要 >= {config.min_inner_sites} 个位点且可继续延伸）"
-            )
+        if config.layers and not config.allow_terminal_monotopic and not any(
+            len(library.get(fid).sites) >= 2 for fid in candidates
+        ):
+            raise ValueError("没有可用作最外层的片段（需要至少两个位点）")
+        if config.layers > 1 and not any(
+            len(library.get(fid).sites) >= max(2, config.min_inner_sites) for fid in candidates
+        ):
+            raise ValueError(f"没有可用作内层的片段（需要至少 {max(2, config.min_inner_sites)} 个位点）")
 
         db.create_run(run_id, config_to_dict(config), started_at=utcnow_str())
         emit({"event": "run_start", "run_id": run_id, "layers": config.layers,
@@ -1192,7 +1125,7 @@ def run_assembly(
                 for depth in range(1, int(config.layers) + 1):
                     terminal = depth == int(config.layers)
                     tasks = _build_job_tasks(
-                        frontier, plans, inner_candidates if not terminal else candidates,
+                        frontier, library, candidates,
                         config, phase=_SIDE_L, terminal=terminal,
                     )
                     stats["splice_jobs"] += sum(len(t["jobs"]) for t in tasks)
@@ -1234,7 +1167,7 @@ def run_assembly(
                         break
                     terminal = depth == int(config.layers)
                     tasks = _build_job_tasks(
-                        frontier, plans, inner_candidates if not terminal else candidates,
+                        frontier, library, candidates,
                         config, phase=_SIDE_R, terminal=terminal,
                     )
                     stats["splice_jobs"] += sum(len(t["jobs"]) for t in tasks)

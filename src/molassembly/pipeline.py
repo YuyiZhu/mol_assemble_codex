@@ -24,6 +24,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import logging
 import time
@@ -462,10 +463,13 @@ class FragmentIngestor:
                     raise ValueError(result.error or "3D 获取失败")
                 existing = refresh_map.get(id(row))
                 if existing is None and not row.fragment_id:
-                    # CSV 默认不提供 fragment_id：为每个新片段生成独立唯一 ID。
-                    candidate = uuid.uuid4().hex[:12]
+                    # Deterministic ordering in fresh databases, independent of workers.
+                    digest = hashlib.sha256(row.inchi_key.encode("ascii")).hexdigest()
+                    candidate = digest[:12]
+                    suffix = 0
                     while self.db.get_fragment(candidate) is not None or candidate in self.library:
-                        candidate = uuid.uuid4().hex[:12]
+                        suffix += 1
+                        candidate = f"{digest[:12]}-{suffix}"
                     row.fragment_id = candidate
                 frag = self.library.add(
                     existing.name if existing is not None else row.name,
