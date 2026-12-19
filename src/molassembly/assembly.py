@@ -561,7 +561,7 @@ def _dedupe_results(results: Iterable[dict], *, seen: set[Any], stats: dict) -> 
     去重键 = (分子身份, 开放位点签名)。必须带上开放位点：同一中间态分子可能因
     "从片段的不同剩余位点继续延伸"而构成不同的未来组合空间（如苯环上邻/间/对位），
     仅按 InChIKey 去重会错误地丢掉这些分支（``growth_site_strategy="all"`` 时尤其明显）。
-    最终产物 seal 后 open_sites 为空，等价于纯 InChIKey 去重。
+    最终产物没有开放位点，交给终产物筛选阶段按分子身份分组和择优。
     """
     kept: list[dict] = []
     for res in results:
@@ -618,9 +618,11 @@ def _build_job_tasks(
     if not states:
         return tasks
     depth_field = "depth_l" if phase == _SIDE_L else "depth_r"
-    rule = templates.rule_at(config, phase, int(states[0][depth_field]) + 1)
+    depth = int(states[0][depth_field]) + 1
+    rule = templates.rule_at(config, phase, depth)
+    next_rule = templates.rule_at(config, phase, depth + 1)
     plans = [(fid, plan) for fid in candidates for plan in
-             templates.plan_fragment(library.get(fid), config, rule, terminal)]
+             templates.plan_fragment(library.get(fid), config, rule, terminal, next_rule)]
     if not plans:
         return []
     for state in states:
@@ -797,11 +799,12 @@ def _finish_candidates(db, states, runner, config, run_id, stats, ids, *, check=
     stats["assessed_conformers"] = stats.get("assessed_conformers", 0) + len(flat)
     accepted, rejected = [], []
     for group in groups:
-        if check:
-            group = [s for s in group if check(s, reports[s["key"]])]
-            if not group:
-                continue
+        group = [s for s in group if selection.final_filters(s, reports[s["key"]], config, stats)
+                 and (not check or check(s, reports[s["key"]]))]
+        if not group:
+            continue
         best = selection.select_conformer(group, reports, stats)
+        reports[best["key"]].details.update(core_id=config.core.core_id, core_units=config.core.units)
         if reports[best["key"]].status == Status.REJECT.value:
             stats["rejected"] += 1
             if config.store_rejected:
@@ -867,6 +870,7 @@ def run_assembly(
     }
     run_id = config.run_id or _new_run_id()
     result.run_id = run_id
+    run_created = False
 
     def emit(payload: dict) -> None:
         if progress is not None:
@@ -1024,6 +1028,7 @@ def run_assembly(
             raise ValueError(f"没有可用作内层的片段（需要至少 {max(2, config.min_inner_sites)} 个位点）")
 
         db.create_run(run_id, config_to_dict(config), started_at=utcnow_str())
+        run_created = True
         emit({"event": "run_start", "run_id": run_id, "layers": config.layers,
               "candidates": len(candidates), "workers": stats["n_workers"]})
 
@@ -1128,6 +1133,7 @@ def run_assembly(
                         frontier, library, candidates,
                         config, phase=_SIDE_L, terminal=terminal,
                     )
+                    tasks = selection.limit_tasks(tasks, config, stats)
                     stats["splice_jobs"] += sum(len(t["jobs"]) for t in tasks)
                     results: list[dict] = []
                     _t0 = time.perf_counter()
@@ -1170,6 +1176,7 @@ def run_assembly(
                         frontier, library, candidates,
                         config, phase=_SIDE_R, terminal=terminal,
                     )
+                    tasks = selection.limit_tasks(tasks, config, stats)
                     stats["splice_jobs"] += sum(len(t["jobs"]) for t in tasks)
                     results = []
                     _t0 = time.perf_counter()
@@ -1264,7 +1271,8 @@ def run_assembly(
         result.error = f"{type(exc).__name__}: {exc}"
         result.stats = stats
         try:
-            db.finish_run(run_id, status="failed", stats={**stats, "error": result.error})
+            if run_created:
+                db.finish_run(run_id, status="failed", stats={**stats, "error": result.error})
         except Exception:  # pragma: no cover
             pass
         logger.exception("组合运行失败")

@@ -1,0 +1,46 @@
+{
+  "description": "按芳基卤化物和芳基硼酸的结构模板连接",
+  "input_csv": "examples/role_demo.csv",
+  "frag_db": "runs/motif/fragments.db",
+  "prod_db": "runs/motif/products.db",
+  "clean": false,
+  "fragments": "input",
+  "ingest": {
+    "id_col": "id",
+    "method": "ff",
+    "workers": 2,
+    "strict": true
+  },
+  "assembly": {
+    "layers": 0,
+    "core": {
+      "units": [
+        "aryl_br",
+        "aryl_b"
+      ],
+      "edges": [
+        {
+          "kind": "reaction",
+          "template": "aryl_halide_boronic_acid",
+          "a": [
+            0,
+            0
+          ],
+          "b": [
+            1,
+            0
+          ]
+        }
+      ]
+    },
+    "n_workers": 2,
+    "dedupe_against_db": false
+  },
+  "output": {
+    "merge_runs": true,
+    "unique_structures": true,
+    "csv": "runs/motif/products.csv",
+    "sdf": "runs/motif/products.sdf",
+    "summary_json": "runs/motif/summary.json"
+  }
+}

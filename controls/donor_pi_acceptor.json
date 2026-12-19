@@ -1,0 +1,73 @@
+{
+  "description": "以苯为核心。左右第一层为噻吩，左端为供体，右端为受体。",
+  "input_csv": "examples/role_demo.csv",
+  "frag_db": "runs/donor_pi_acceptor/fragments.db",
+  "prod_db": "runs/donor_pi_acceptor/products.db",
+  "clean": false,
+  "fragments": "input",
+  "ingest": {
+    "id_col": "id",
+    "method": "ff",
+    "workers": 2,
+    "strict": true
+  },
+  "assembly": {
+    "layers": 2,
+    "symmetric": false,
+    "core": {
+      "units": [
+        "hub"
+      ],
+      "open_sites": [
+        0,
+        3
+      ]
+    },
+    "roles": {
+      "D": [
+        "donor"
+      ],
+      "pi": [
+        "pi"
+      ],
+      "A": [
+        "acceptor"
+      ]
+    },
+    "layer_rules": {
+      "L": [
+        {
+          "role": "pi",
+          "conjugated": true
+        },
+        {
+          "role": "D",
+          "attach_smarts": "[cH:1]"
+        }
+      ],
+      "R": [
+        {
+          "role": "pi",
+          "conjugated": true
+        },
+        {
+          "role": "A",
+          "attach_smarts": "[cH:1]"
+        }
+      ]
+    },
+    "assess": {
+      "min_pi_fraction": 0.75
+    },
+    "max_products": 30,
+    "n_workers": 2,
+    "dedupe_against_db": false
+  },
+  "output": {
+    "merge_runs": true,
+    "unique_structures": true,
+    "csv": "runs/donor_pi_acceptor/products.csv",
+    "sdf": "runs/donor_pi_acceptor/products.sdf",
+    "summary_json": "runs/donor_pi_acceptor/summary.json"
+  }
+}

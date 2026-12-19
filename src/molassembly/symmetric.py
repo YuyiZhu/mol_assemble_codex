@@ -25,6 +25,7 @@ import logging
 import os
 import random
 import time
+import uuid
 from collections import defaultdict
 from itertools import combinations, combinations_with_replacement, islice, chain
 from concurrent.futures import ThreadPoolExecutor
@@ -108,7 +109,8 @@ def _prepare_core(
         sites = list(probe.available_sites)
         groups: dict[tuple[int, int], list[int]] = defaultdict(list)
         for idx, site in enumerate(sites):
-            groups[(site.symmetry_rank, site.h_count)].append(idx)
+            if templates.parent_order(probe.mol, site.atom_idx, templates.rule_at(config, "L", 1), config):
+                groups[(site.symmetry_rank, site.h_count)].append(idx)
         for key in sorted(groups):
             items = sorted(groups[key])
             for i in range(len(items)):
@@ -130,10 +132,11 @@ def _prepare_core(
         frag = library.get(units[0])
         if core.open_sites is None:
             groups: dict[tuple[int, int], list[tuple[int, SiteSpec]]] = defaultdict(list)
-            for idx, site in enumerate(frag.sites):
-                groups[(site.symmetry_rank, site.h_count)].append((idx, site))
-            best: tuple[float, list[int]] | None = None
             frag_mol = chem.load_molblock(frag.molblock)
+            for idx, site in enumerate(frag.sites):
+                if templates.parent_order(frag_mol, site.atom_idx, templates.rule_at(config, "L", 1), config):
+                    groups[(site.symmetry_rank, site.h_count)].append((idx, site))
+            best: tuple[float, list[int]] | None = None
             for key in sorted(groups):
                 items = sorted(groups[key], key=lambda item: item[0])
                 for i in range(len(items)):
@@ -672,9 +675,10 @@ class SymmetricJobSearch:
 
     def _jobs(self, frontier, depth):
         rule = templates.rule_at(self.config, "L", depth)
+        next_rule = templates.rule_at(self.config, "L", depth + 1)
         terminal = depth == self.layers
         families = [
-            [(fid, plan) for plan in templates.plan_fragment(self.library.get(fid), self.config, rule, terminal)]
+            [(fid, plan) for plan in templates.plan_fragment(self.library.get(fid), self.config, rule, terminal, next_rule)]
             for fid in self.candidates
         ]
         families = [f for f in families if f]
@@ -723,6 +727,14 @@ class SymmetricJobSearch:
                     self.truncated = True
                 break
             size = min(batch_size, cap - count) if cap is not None else batch_size
+            if self.config.max_splice_jobs is not None:
+                remaining = self.config.max_splice_jobs - self.counters["splice_jobs"]
+                # A symmetric step requires both arms. Do not schedule half a pair.
+                if remaining < 2:
+                    if next(jobs, None) is not None:
+                        self.truncated = self.counters["budget_exhausted"] = True
+                    break
+                size = min(size, remaining // 2)
             batch = list(islice(jobs, size))
             if not batch:
                 break
@@ -864,8 +876,9 @@ def run_symmetric_assembly(
         "final_ids": [],
         "timings": stats["timings"], "dedupe_in_run": 0, "dedupe_db": 0,
     }
-    run_id = config.run_id or f"{time.strftime('%Y%m%d-%H%M%S')}-sym-{int(time.time()*1000)%100000:05d}"
+    run_id = config.run_id or f"{time.strftime('%Y%m%d-%H%M%S')}-sym-{uuid.uuid4().hex[:8]}"
     result.run_id = run_id
+    run_created = False
     try:
         selection.validate(config)
         templates.validate_rules(config, library)
@@ -986,6 +999,7 @@ def run_symmetric_assembly(
             progress({"event": "run_start", "symmetric": True, "run_id": run_id, "mode": "job_search"})
 
         db.create_run(run_id, config_to_dict(config))
+        run_created = True
         now = utcnow_str()
         core_rec = ProductRecord(
             run_id=run_id,
@@ -1027,10 +1041,10 @@ def run_symmetric_assembly(
             db, library, config, seed, core_id, run_id, counters, progress=progress
         )
         search.run()
-        stats["truncated"] = search.truncated or counters.get("truncated", False)
         stats["states_by_depth"] = dict(search.accepted_by_depth)
         stats["n_workers"] = search.workers
         stats.update(counters)
+        stats["truncated"] = search.truncated or counters.get("truncated", False)
         stats["final_products"] = len(counters["final_ids"])
         stats["elapsed_sec"] = time.perf_counter() - started
         db.finish_run(run_id, status="completed", stats=stats)
@@ -1044,7 +1058,8 @@ def run_symmetric_assembly(
         result.error = f"{type(exc).__name__}: {exc}"
         result.stats = stats
         try:
-            db.finish_run(run_id, status="failed", stats=stats)
+            if run_created:
+                db.finish_run(run_id, status="failed", stats=stats)
         except Exception:
             pass
         return result

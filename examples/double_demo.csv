@@ -1,0 +1,6 @@
+id,name,smiles
+bridge,二氢蒽,C1c2ccccc2Cc2ccccc21
+pent,环戊烷,C1CCCC1
+hex,环己烷,C1CCCCC1
+fluorene,芴,C1c2ccccc2-c2ccccc21
+cap,巴比妥酸,O=C1CC(=O)NC(=O)N1

@@ -18,6 +18,7 @@ SDF / CSV / PNG。这样大规模组合不会因为同步生成图片或 SDF 而
 from __future__ import annotations
 
 import csv
+import json
 from pathlib import Path
 from typing import Iterable
 
@@ -103,13 +104,40 @@ class ProductExporter:
         rows = self.products(
             product_ids=product_ids, formula=formula, status=status, limit=limit
         )
+        self.write_records(rows, sdf_path=sdf_path, csv_path=csv_path, png_path=png_path)
+        return rows
+
+    def write_records(self, rows, *, sdf_path=None, csv_path=None, png_path=None) -> None:
+        """Write exactly the requested records, allowing a verified multi-run report."""
         if sdf_path:
             self._write_sdf(rows, Path(sdf_path))
         if csv_path:
             self._write_csv(rows, Path(csv_path))
         if png_path:
             self._write_png(rows, Path(png_path))
-        return rows
+
+    @staticmethod
+    def _diagnostics(product):
+        report = product.assessment if product else None
+        details = report.details if report else {}
+        metrics = report.metrics if report else {}
+        return {
+            "core_id": details.get("core_id", ""),
+            "core_units": ",".join(details.get("core_units", [])),
+            "arm_fragments": ",".join(details.get("fragment_sequence", [])),
+            "junction_orders": ",".join(str(int(j["bond_type"])) for j in details.get("junctions", [])),
+            "junction_max_dihedral_deg": metrics.get("junction_max_dihedral", ""),
+            "double_planarity_deviation_deg": metrics.get("double_planarity_deviation", ""),
+            "n_undefined_stereo": metrics.get("n_undefined_stereo", ""),
+            "n_undefined_double_stereo": metrics.get("n_undefined_double_stereo", ""),
+            "relax_converged": details.get("relax", {}).get("converged", ""),
+            "arm_exchange": details.get("arm_exchange", ""),
+            "c2_rmsd_A": metrics.get("c2_rmsd_A", ""),
+            "pi_fraction": metrics.get("pi_fraction", ""),
+            "geometry": details.get("geometry", ""),
+            "flags": ",".join(report.flags) if report else "",
+            "junctions_json": json.dumps(details.get("junctions", []), separators=(",", ":")),
+        }
 
     @staticmethod
     def _ensure_parent(path: Path) -> None:
@@ -122,7 +150,7 @@ class ProductExporter:
             for product in rows:
                 mol = Chem.MolFromMolBlock(product.molblock, removeHs=False)
                 if mol is None:
-                    continue
+                    raise ValueError(f"无法导出产物 {product.product_id} 的三维结构")
                 mol.SetProp("_Name", f"product_{product.product_id}")
                 for key, value in (
                     ("product_id", product.product_id),
@@ -135,6 +163,9 @@ class ProductExporter:
                     ("smiles", product.smiles),
                 ):
                     mol.SetProp(key, str(value))
+                for key, value in self._diagnostics(product).items():
+                    mol.SetProp(key, str(value))
+                mol.SetProp("score", f"{product.total_score:.5f}")
                 writer.write(mol)
         finally:
             writer.close()
@@ -145,14 +176,14 @@ class ProductExporter:
             writer = csv.writer(handle)
             writer.writerow([
                 "product_id", "run_id", "status", "score", "formula",
-                "mw", "bond_type", "inchi_key", "smiles",
+                "mw", "bond_type", "inchi_key", "smiles", *self._diagnostics(None),
             ])
             for product in rows:
                 writer.writerow([
                     product.product_id, product.run_id, product.status,
                     f"{product.assessment.scores.get('total', 0):.4f}",
                     product.formula, f"{product.mw:.3f}",
-                    product.bond_type, product.inchi_key, product.smiles,
+                    product.bond_type, product.inchi_key, product.smiles, *self._diagnostics(product).values(),
                 ])
 
     def _write_png(self, rows: list[ProductRecord], path: Path) -> None:

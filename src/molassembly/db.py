@@ -16,15 +16,12 @@
   ``busy_timeout=30000`` 支持"多读单写"并发，写事务自动串行化。
 * :meth:`Database.iter_products` 是惰性生成器：迭代期间不要关闭连接或复用同一实例做写操作。
 
-去重语义（与契约 §5 + Lead 接口细化一致）
-----------------------------------------
-* **只有最终产物（``kind='product'``）做全局 InChIKey 去重**：``products`` 上建部分唯一索引
-  ``ux_products_final_inchi ON products(inchi_key) WHERE kind='product'``。
-* ``kind`` 为 ``core`` / ``arm`` 的中间态**不做去重**，允许与其它节点（含历史最终产物）同 key
-  重复入库；replay / 装配树依赖每次运行都保留自己的中间节点。
-* 写入空字符串 ``inchi_key`` 时存为 SQL ``NULL``（SQLite 唯一索引认为多个 NULL 互不冲突），
-  因此没有 InChIKey 的节点可以重复入库，读回后 ``ProductRecord.inchi_key == ""``；
-  空 key 不参与去重。正常流程应始终提供非空 InChIKey 才能获得全局去重语义。
+去重语义
+--------
+* 只对同一 run 中的非拒绝终产物建立 (run_id, inchi_key) 部分唯一索引。
+  跨 run 是否跳过已接受分子由组合引擎在事务内决定。拒绝记录可独立保留。
+* core / arm 节点按路径保存，构象和来源信息存入 conformers。
+* 空 InChIKey 存为 SQL NULL，读取时恢复为空字符串。程序按规范 SMILES 回退去重。
 
 Schema 与迁移
 -------------
@@ -320,6 +317,21 @@ _SCHEMA_SQL: tuple[str, ...] = (
         score_total REAL NOT NULL,
         PRIMARY KEY(product_id, ordinal)
     )
+    """,
+    # Resolve identity independently of a particular simulation or representative.
+    # The view tracks edits/deletions without duplicating structural fields.
+    """
+    CREATE VIEW IF NOT EXISTS molecules AS
+    SELECT COALESCE(NULLIF(inchi_key, ''), NULLIF(smiles, '')) AS identity,
+           MIN(inchi_key) AS inchi_key,
+           MIN(smiles) AS representative_smiles,
+           COUNT(*) AS n_records,
+           COUNT(DISTINCT run_id) AS n_runs,
+           SUM(status <> 'reject') AS accepted_records,
+           SUM(status = 'reject') AS rejected_records
+    FROM products
+    WHERE kind = 'product' AND COALESCE(NULLIF(inchi_key, ''), NULLIF(smiles, '')) IS NOT NULL
+    GROUP BY COALESCE(NULLIF(inchi_key, ''), NULLIF(smiles, ''))
     """,
     "CREATE INDEX IF NOT EXISTS idx_products_kind ON products (kind)",
     "CREATE INDEX IF NOT EXISTS idx_products_layer ON products (layer)",

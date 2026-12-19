@@ -1,0 +1,65 @@
+{
+  "description": "闭环示例，三个苯环形成三亚苯",
+  "input_csv": "examples/role_demo.csv",
+  "frag_db": "runs/closure/fragments.db",
+  "prod_db": "runs/closure/products.db",
+  "clean": false,
+  "fragments": "input",
+  "ingest": {
+    "id_col": "id",
+    "method": "ff",
+    "workers": 2,
+    "strict": true
+  },
+  "assembly": {
+    "layers": 0,
+    "core": {
+      "units": [
+        "hub",
+        "hub",
+        "hub"
+      ],
+      "edges": [
+        {
+          "a": [
+            0,
+            0
+          ],
+          "b": [
+            1,
+            1
+          ]
+        },
+        {
+          "a": [
+            1,
+            0
+          ],
+          "b": [
+            2,
+            1
+          ]
+        },
+        {
+          "a": [
+            2,
+            0
+          ],
+          "b": [
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    "n_workers": 2,
+    "dedupe_against_db": false
+  },
+  "output": {
+    "merge_runs": true,
+    "unique_structures": true,
+    "csv": "runs/closure/products.csv",
+    "sdf": "runs/closure/products.sdf",
+    "summary_json": "runs/closure/summary.json"
+  }
+}

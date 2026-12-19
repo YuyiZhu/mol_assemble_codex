@@ -74,7 +74,13 @@ def test_original_fragments_can_be_used_as_core_and_terminal():
             assert result.ok, result.error
             # 2H+2H 位点形成双键的中间态可正常评估（该链醚自偶联产物偏拥挤，可能被评估拒收）
             assert result.stats["assessed"] >= 1
-            assert result.stats["splice_fail"] >= 1  # 3H 甲基位点被拒绝
+            # 3H 甲基在二维计划阶段就应被排除，不再计作失败的三维拼接。
+            from molassembly.templates import plan_fragment
+            methyl = {s.atom_idx for s in chain.sites if s.h_count == 3}
+            targets = {p.attach.atom_idx for p in plan_fragment(chain, cfg, {}, True)}
+            assert methyl and not targets.intersection(methyl)
+            assert targets == {chain.sites[i].atom_idx for i in two_h}
+            assert result.stats["splice_fail"] == 0
             arms = db.list_products(kind="arm", limit=None)
             assert arms and all(arm.bond_type == 2 for arm in arms)
         finally:

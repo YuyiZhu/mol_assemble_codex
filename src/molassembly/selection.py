@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections import defaultdict, deque
 from collections.abc import Callable, Iterable, Iterator
 from typing import TypeVar
@@ -34,6 +35,24 @@ def balanced(items: Iterable[T], key: Callable[[T], str], strategy: str) -> list
 
 
 def validate(cfg: AssemblyConfig) -> None:
+    for obj in (cfg, cfg.assess, cfg.splice, cfg.ff_filter, cfg.xtb_filter,
+                cfg.core_ff_filter, cfg.core_xtb_filter):
+        for key, value in vars(obj).items():
+            default = getattr(type(obj), key, None)
+            if isinstance(default, bool) and not isinstance(value, bool):
+                raise ValueError(f"{key} 需要布尔值 true 或 false")
+            if type(default) is int and type(value) is not int:
+                raise ValueError(f"{key} 需要整数")
+            if type(default) is float and (type(value) not in (int, float) or not math.isfinite(value)):
+                raise ValueError(f"{key} 需要有限数值")
+    if cfg.layers < 0 or cfg.n_workers < 0 or cfg.splice.torsion_samples < 0:
+        raise ValueError("layers、n_workers、torsion_samples 均不能为负")
+    if cfg.assess.relax and (cfg.assess.relax_max_iters < 1 or cfg.assess.relax_radius < 0):
+        raise ValueError("relax_max_iters 至少为 1，relax_radius 不能为负")
+    if cfg.splice.bond_type not in (0, 1, 2) or cfg.core.join_bond_type not in (0, 1, 2):
+        raise ValueError("splice.bond_type 和 core.join_bond_type 必须是 0、1 或 2")
+    if cfg.fragment_ids is not None and not cfg.fragment_ids:
+        raise ValueError("fragment_ids 不能是空列表，使用 null 表示全部片段")
     if not 0 <= cfg.assess.min_pi_fraction <= 1 or cfg.assess.min_pi_atoms < 0:
         raise ValueError("min_pi_fraction 要在 0 到 1 之间，min_pi_atoms 不能为负")
     if cfg.core.edges and (cfg.layers != 0 or cfg.symmetric or cfg.layer_rules):
@@ -50,14 +69,46 @@ def validate(cfg: AssemblyConfig) -> None:
     for name in ("max_conformers_per_product", "max_stereoisomers", "chunk_size"):
         if getattr(cfg, name) < 1:
             raise ValueError(f"{name} 必须是正整数")
-    for name in ("max_products", "max_states_per_layer"):
+    for name in ("max_products", "max_states_per_layer", "max_splice_jobs"):
         value = getattr(cfg, name)
-        if value is not None and value < 1:
+        if value is not None and (type(value) is not int or value < 1):
             raise ValueError(f"{name} 必须为正整数或 null")
     if cfg.verify_3d_c2 and (not cfg.symmetric or cfg.c2_3d_tolerance <= 0):
         raise ValueError("verify_3d_c2 需要 symmetric=true 和正的 c2_3d_tolerance")
     if not cfg.store_intermediates and cfg.layers > 0:
         raise ValueError("store_intermediates=False 会破坏装配树与回放")
+
+
+def limit_tasks(tasks, cfg, stats):
+    """Apply a run-wide budget before submitting ordinary 3D splice jobs."""
+    if cfg.max_splice_jobs is None:
+        return tasks
+    left = max(0, cfg.max_splice_jobs - stats["splice_jobs"])
+    if sum(len(t["jobs"]) for t in tasks) <= left:
+        return tasks
+    stats["truncated"] = stats["budget_exhausted"] = True
+    if not left:
+        return []
+    # Distribute scarce slots across parents and fragment families.
+    by_parent = defaultdict(list)
+    for task in tasks:
+        by_parent[task["parent_key"]].extend(task["jobs"])
+    parents = {t["parent_key"]: t for t in tasks}
+    chosen = defaultdict(list)
+    def candidate_jobs(key, jobs):
+        for job in balanced(jobs, lambda j: j["fragment_id"], cfg.sampling_strategy):
+            yield key, job
+    if cfg.sampling_strategy == "stratified":
+        candidates = interleave(candidate_jobs(k, jobs) for k, jobs in by_parent.items())
+    else:
+        candidates = ((k, job) for k, jobs in by_parent.items() for job in jobs)
+    for k, job in candidates:
+        chosen[k].append(job)
+        left -= 1
+        if not left:
+            break
+    return [{**parents[k], "jobs": jobs[i:i + cfg.chunk_size]} for k, jobs in chosen.items()
+            for i in range(0, len(jobs), cfg.chunk_size)]
 
 
 def extend_junctions(previous, splice):
@@ -84,6 +135,47 @@ def stratum(state):
     return (state.get("route") or [""])[0]
 
 
+def _refine_stereo(mol, cfg, stats):
+    """Rotating a geometric isomer invalidates the last optimized coordinates."""
+    from .sampling import SampleCandidate, select_best_sample
+
+    ff = cfg.ff_filter if cfg.layers else cfg.core_ff_filter
+    xtb = cfg.xtb_filter if cfg.layers else cfg.core_xtb_filter
+    if not (ff.enabled or xtb.enabled):
+        return mol
+    sample = select_best_sample(
+        [SampleCandidate(0.0, mol)], ff_filter=ff, xtb_filter=xtb, counters=stats
+    )
+    if sample is None or stereo.mismatched_bonds(sample.candidate.mol):
+        stats["stereo_refine_fail"] = stats.get("stereo_refine_fail", 0) + 1
+        return None
+    stats["stereo_refined"] = stats.get("stereo_refined", 0) + 1
+    return sample.candidate.mol
+
+
+def final_filters(state, report, cfg, stats):
+    """Recheck optional hard dihedral cutoffs after later joins and relaxation."""
+    if not any(f.enabled for f in (cfg.core_ff_filter, cfg.core_xtb_filter, cfg.ff_filter, cfg.xtb_filter)):
+        return True
+    mol = chem.load_molblock(report.relaxed_molblock or state["molblock"])
+    checks = []
+    for i, (a, b) in enumerate(state.get("junctions", [])):
+        is_core = i == 0 and len(cfg.core.units) == 2
+        ff, xtb = (cfg.core_ff_filter, cfg.core_xtb_filter) if is_core else (cfg.ff_filter, cfg.xtb_filter)
+        if not (ff.enabled or xtb.enabled):
+            continue
+        method = "ff" if ff.enabled else "xtb"
+        limit = (ff if ff.enabled else xtb).max_dihedral_deg
+        angle, kind = chem.junction_dihedral(mol, a, b)
+        checks.append({"atoms": [a, b], "angle": angle, "definition": kind, "max": limit, "method": method})
+        if angle is not None and (not math.isfinite(angle) or angle > limit):
+            stats[method + "_rejected"] += 1
+            stats["final_dihedral_rejected"] = stats.get("final_dihedral_rejected", 0) + 1
+            return False
+    report.details["final_filters"] = checks
+    return True
+
+
 def stereoisomers(state, config, stats):
     if not config.enumerate_ez or "=" not in state["smiles"]:
         yield state
@@ -96,10 +188,13 @@ def stereoisomers(state, config, stats):
         if variant.truncated:
             stats["stereo_truncated"] = stats["truncated"] = True
         stats["stereo_assignments"] = stats.get("stereo_assignments", 0) + 1
-        props = chem.mol_properties(variant.mol)
+        refined = _refine_stereo(variant.mol, config, stats)
+        if refined is None:
+            continue
+        props = chem.mol_properties(refined)
         info = json.loads(state.get("seed_json") or "{}")
         info["double_stereo"] = variant.recipe
-        yield {**state, **props, "molblock": chem.mol_to_molblock(variant.mol),
+        yield {**state, **props, "molblock": chem.mol_to_molblock(refined),
                "seed_json": json.dumps(info)}
 
 
@@ -132,7 +227,8 @@ def conformer_rank(report):
     return ({"pass": 0, "warn": 1, "reject": 2}[report.status],
             -report.scores.get("total", 0.), report.metrics.get("n_severe_clashes", 0),
             report.metrics.get("n_clashes", 0), report.metrics.get("junction_max_dihedral", 0.),
-            report.metrics.get("relax_energy_after", float("inf")))
+            report.metrics.get("relax_energy_after", float("inf")),
+            report.metrics.get("c2_rmsd_A", float("inf")))
 
 
 def select_conformer(group, assessments, stats):
@@ -150,7 +246,7 @@ def select_conformer(group, assessments, stats):
              "route": {k: s.get(k) for k in (
                  "route", "parent_product_id", "fragment_id", "site_parent_atom", "site_parent_h",
                  "site_fragment_atom", "site_fragment_h", "junctions", "seed_json", "sources_rle",
-             )}} for s in ranked
+             )} | {"assessment": assessments[s["key"]].to_dict()}} for s in ranked
         ]
     if report.relaxed_molblock:
         best["molblock"] = report.relaxed_molblock

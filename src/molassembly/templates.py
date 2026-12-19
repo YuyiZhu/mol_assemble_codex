@@ -54,14 +54,15 @@ def match_sites(mol, pattern):
     return {hit[anchor] for hit in hits}
 
 
-def validate_rules(cfg: AssemblyConfig, library):
+def validate_rules(cfg: AssemblyConfig, library=None):
     if not isinstance(cfg.layer_rules, dict) or not isinstance(cfg.roles, dict):
         raise ValueError("roles 和 layer_rules 应为 JSON 对象")
     for role, ids in cfg.roles.items():
         if not isinstance(ids, list) or not ids:
             raise ValueError(f"角色 {role} 需要非空 fragment_id 列表")
-        for fid in ids:
-            library.get(str(fid))
+        if library is not None:
+            for fid in ids:
+                library.get(str(fid))
     for side, rules in cfg.layer_rules.items():
         if side not in ("L", "R", "both") or not isinstance(rules, list) or len(rules) > cfg.layers:
             raise ValueError(f"layer_rules.{side} 需要长度不超过 layers 的列表，支持 L、R、both")
@@ -72,19 +73,25 @@ def validate_rules(cfg: AssemblyConfig, library):
                                    "growth_smarts", "bond_order", "conjugated"}
             if unknown:
                 raise ValueError(f"不支持的分层规则 {sorted(unknown)}")
-            if "role" in rule and rule["role"] not in cfg.roles:
+            if "role" in rule and (not isinstance(rule["role"], str) or rule["role"] not in cfg.roles):
                 raise ValueError(f"未定义片段角色 {rule['role']}")
             if "fragment_ids" in rule:
                 if not isinstance(rule["fragment_ids"], list) or not rule["fragment_ids"]:
                     raise ValueError("分层 fragment_ids 需要非空列表")
-                for fid in rule["fragment_ids"]:
-                    library.get(fid)
-            if rule.get("bond_order", 0) not in (0, 1, 2):
+                if library is not None:
+                    for fid in rule["fragment_ids"]:
+                        library.get(str(fid))
+            order = rule.get("bond_order", 0)
+            if type(order) is not int or order not in (0, 1, 2):
                 raise ValueError("分层 bond_order 必须是 0、1 或 2")
+            if order and cfg.splice.bond_type not in (0, order):
+                raise ValueError("分层 bond_order 与 splice.bond_type 冲突")
             if "conjugated" in rule and not isinstance(rule["conjugated"], bool):
                 raise ValueError("conjugated 必须是布尔值")
             for name in ("parent_smarts", "attach_smarts", "growth_smarts"):
                 if name in rule:
+                    if not isinstance(rule[name], str):
+                        raise ValueError(f"{name} 必须为 SMARTS 字符串")
                     _query(rule[name])
             if depth == cfg.layers and rule.get("growth_smarts"):
                 raise ValueError("末端层没有后续延伸位点，不能设置 growth_smarts")
@@ -127,12 +134,12 @@ def parent_order(mol, index, rule, cfg):
     return order
 
 
-def plan_fragment(fragment, cfg, rule, terminal):
+def plan_fragment(fragment, cfg, rule, terminal, next_rule=None):
     """Build distinct oriented pairs, including endpoints restricted by role/SMARTS."""
     fid = fragment.fragment_id
-    if "role" in rule and fid not in cfg.roles[rule["role"]]:
+    if "role" in rule and fid not in map(str, cfg.roles[rule["role"]]):
         return []
-    if "fragment_ids" in rule and fid not in rule["fragment_ids"]:
+    if "fragment_ids" in rule and fid not in map(str, rule["fragment_ids"]):
         return []
     mol = chem.load_molblock(fragment.molblock)
     ranks = chem._canonical_ranks(mol)
@@ -162,7 +169,11 @@ def plan_fragment(fragment, cfg, rule, terminal):
                 templates.append(Template(site, (), len(sites)))
                 seen.add(site.symmetry_rank)
             continue
-        growth_sites = [s for s in sites if growth_allowed is None or s.atom_idx in growth_allowed]
+        # Filter by the next layer's valence before choosing the farthest site.
+        # A parent SMARTS can span the new junction, so match it only after splicing.
+        next_order = (next_rule or {}).get("bond_order") or cfg.splice.bond_type
+        growth_sites = [s for s in sites if (growth_allowed is None or s.atom_idx in growth_allowed)
+                        and next_order in (0, s.h_count)]
         if rule.get("conjugated"):
             growth_sites = [s for s in growth_sites if _pi_connected(mol, idx, s.atom_idx)]
         options = chem.growth_site_options(mol, growth_sites, site, cfg.growth_site_strategy)

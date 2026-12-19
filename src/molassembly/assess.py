@@ -1357,6 +1357,12 @@ def _relax(
             return None, info
         moved = np.linalg.norm(coordinates_after - coords_before, axis=1)
         info["n_moved"] = int(np.count_nonzero(np.isfinite(moved) & (moved > 1e-3)))
+        # A 3D MolBlock reader may re-perceive stereo from coordinates.
+        # Check against the original assignments before serialization.
+        from .stereo import mismatched_bonds
+        if mismatched_bonds(clone):
+            info["error"] = "relaxation inverted an assigned double bond"
+            return None, info
         relaxed_molblock = Chem.MolToMolBlock(clone)
     except Exception as exc:
         info["error"] = f"{type(exc).__name__}: {exc}"

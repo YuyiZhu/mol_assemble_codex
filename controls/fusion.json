@@ -1,0 +1,47 @@
+{
+  "description": "两个苯环共用一条边，形成萘",
+  "input_csv": "examples/role_demo.csv",
+  "frag_db": "runs/fusion/fragments.db",
+  "prod_db": "runs/fusion/products.db",
+  "clean": false,
+  "fragments": "input",
+  "ingest": {
+    "id_col": "id",
+    "method": "ff",
+    "workers": 2,
+    "strict": true
+  },
+  "assembly": {
+    "layers": 0,
+    "core": {
+      "units": [
+        "hub",
+        "hub"
+      ],
+      "edges": [
+        {
+          "kind": "fuse",
+          "a": [
+            0,
+            0,
+            1
+          ],
+          "b": [
+            1,
+            0,
+            1
+          ]
+        }
+      ]
+    },
+    "n_workers": 2,
+    "dedupe_against_db": false
+  },
+  "output": {
+    "merge_runs": true,
+    "unique_structures": true,
+    "csv": "runs/fusion/products.csv",
+    "sdf": "runs/fusion/products.sdf",
+    "summary_json": "runs/fusion/summary.json"
+  }
+}

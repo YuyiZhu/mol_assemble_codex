@@ -68,6 +68,8 @@ def test_rejected_record_does_not_block_future_run(tmp_path):
             assert result.ok and len(result.final_product_ids) == count
         assert db.count_products(kind="product") == 3
         assert db.count_products(status="reject") == 1
+        row = db._c().execute("SELECT n_records, n_runs, accepted_records, rejected_records FROM molecules").fetchone()
+        assert tuple(row) == (3, 3, 2, 1)
 
 
 def test_relax_selected_coordinates_and_failure():
@@ -134,3 +136,61 @@ def test_cap_after_assessment_and_conformer_selection():
             assert records[0]["molblock"] == db.get_product(pid).molblock
             assert records[0]["route"]["parent_product_id"] == db.get_product(pid).parent_id
         assert multiple > 0
+
+
+@pytest.mark.parametrize("symmetric", [False, True])
+def test_stereo_filter_reoptimizes_and_rechecks(symmetric):
+    lib = example()
+    cfg = config(symmetric=symmetric)
+    cfg.core.units = ["e"]
+    cfg.ff_filter.enabled = True
+    cfg.ff_filter.max_iters = 1500
+    cfg.ff_filter.max_dihedral_deg = 90
+    with Database(":memory:") as db:
+        result = run_assembly(db, lib, cfg)
+        assert result.ok, result.error
+        assert result.stats["stereo_refined"] == len(result.final_product_ids) == 2
+        for pid in result.final_product_ids:
+            p = db.get_product(pid)
+            assert len(p.assessment.details["final_filters"]) == 2
+            assert provenance.verify_provenance(db, lib, pid)["ok"]
+
+
+@pytest.mark.parametrize("symmetric", [False, True])
+def test_splice_budget_limits_real_work(symmetric, monkeypatch):
+    lib = example()
+    cfg = config(symmetric=symmetric, max_splice_jobs=3)
+    cfg.fragment_ids = ["b", "n"]
+    original = chem.splice_molecules
+    calls = []
+
+    def count(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(chem, "splice_molecules", count)
+    with Database(":memory:") as db:
+        result = run_assembly(db, lib, cfg)
+        assert result.ok, result.error
+        assert result.stats["truncated"] and result.stats["budget_exhausted"]
+        assert result.stats["splice_jobs"] == len(calls) == (2 if symmetric else 3)
+
+
+def test_next_order_constrains_growth_before_distance():
+    from molassembly.templates import plan_fragment
+    lib = example()
+    frag = lib.add_from_smiles("bridge", "C1c2ccccc2Cc2ccccc21", fragment_id="bridge")
+    cfg = config()
+    plans = plan_fragment(frag, cfg, {"bond_order": 2}, False, {"bond_order": 2})
+    assert plans
+    assert all(p.attach.h_count == p.growth[0].h_count == 2 for p in plans)
+
+
+def test_relax_cannot_hide_inverted_stereo(monkeypatch, mol_from_smiles):
+    from molassembly import stereo
+    mol = mol_from_smiles("C/C=C/C")
+    monkeypatch.setattr(stereo, "mismatched_bonds", lambda _: [[1, 2]])
+    result = assess.assess_molecule(mol, AssessConfig(relax=True), junctions=[[1, 2]])
+    assert result.relaxed_molblock is None
+    assert "RELAX_FAILED" in result.flags
+    assert "inverted" in result.details["relax"]["error"]
