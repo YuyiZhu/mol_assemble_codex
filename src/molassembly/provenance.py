@@ -657,7 +657,7 @@ def export_sdf_records(
             atom_sources_to_json(record.atom_sources) if atom_provenance else "",
         )
         mol.SetProp("generation_method", "molassembly core-fragment 3D splice (X-H coupling)")
-        writer.write(mol)
+        writer.write(chem.for_molfile(mol))
         count += 1
     writer.close()
     return count

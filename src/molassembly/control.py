@@ -358,9 +358,11 @@ class ControlFileRunner:
             report = FragmentIngestor(db, config).run(self.input_csv)
             for row in report.rows:
                 if row.state in {"READY", "DUPLICATE"}:
-                    frag = db.find_fragment_by_inchi_key(row.inchi_key)
-                    if frag:
-                        self._input_ids.add(frag.fragment_id)
+                    frag = (db.get_fragment(row.fragment_id) if row.state == "READY"
+                            else db.find_fragment_by_inchi_key(row.inchi_key))
+                    if frag is None or frag.inchi_key != row.inchi_key:
+                        raise ControlFileError(f"CSV 第 {row.row_index} 行找不到与原始分子身份相符的片段")
+                    self._input_ids.add(frag.fragment_id)
             return {
                 "errors": [{"row": row.row_index, "error": row.error} for row in report.rows if row.error],
                 "run_id": report.run_id,

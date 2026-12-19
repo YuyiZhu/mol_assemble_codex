@@ -100,6 +100,7 @@ class FragmentLibrary:
         overwrite: bool = False,
         optimize_3d: bool = True,
         extra_props: dict | None = None,
+        expected_inchi_key: str | None = None,
     ) -> FragmentSpec:
         """加入一个片段。
 
@@ -121,11 +122,16 @@ class FragmentLibrary:
         rd_mol = chem.ensure_3d(rd_mol, seed=self._seed_for(name), optimize=bool(optimize_3d))
         try:
             Chem.SanitizeMol(rd_mol)
+            # Unsanitized MolBlock input carries directional bonds. Resolve them
+            # before InChI discards coordinates, including for preassigned E/Z.
+            Chem.AssignStereochemistry(rd_mol, force=True, cleanIt=True)
         except Exception as exc:
             raise ValueError(f"片段 {name!r} sanitize 失败：{exc}") from exc
 
         props = chem.mol_properties(rd_mol)
         inchi_key = str(props["inchi_key"])
+        if expected_inchi_key and expected_inchi_key != inchi_key:
+            raise ValueError(f"片段三维准备前后身份不一致 {expected_inchi_key} -> {inchi_key}")
         this_id = fragment_id or make_fragment_id(name, inchi_key, str(props["smiles"]))
         if this_id in self._fragments and not overwrite:
             existing = self._fragments[this_id]

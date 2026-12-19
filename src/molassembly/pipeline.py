@@ -477,7 +477,7 @@ class FragmentIngestor:
                     fragment_id=existing.fragment_id if existing is not None else (row.fragment_id or None),
                     source=f"csv:{path.name}#row{row.row_index}",
                     overwrite=True if existing is not None else False,
-                    optimize_3d=False,
+                    optimize_3d=False, expected_inchi_key=row.inchi_key,
                     extra_props={**result.props, "ingest_run_id": run_id},
                 )
                 self.db.upsert_fragment(frag)

@@ -655,7 +655,7 @@ def _apply_molecular_metrics(work: Chem.Mol, result: AssessmentResult) -> None:
         )
     except Exception:
         centers = []
-    undefined = [(int(idx), str(tag)) for idx, tag in centers if str(tag) == "?"]
+    undefined = [(int(idx), str(tag)) for idx, tag in centers if str(tag) in {"?", "NoValue"}]
     from .stereo import undefined_bonds, mismatched_bonds
 
     doubles = undefined_bonds(work)
@@ -1363,7 +1363,8 @@ def _relax(
         if mismatched_bonds(clone):
             info["error"] = "relaxation inverted an assigned double bond"
             return None, info
-        relaxed_molblock = Chem.MolToMolBlock(clone)
+        from .chem import mol_to_molblock
+        relaxed_molblock = mol_to_molblock(clone)
     except Exception as exc:
         info["error"] = f"{type(exc).__name__}: {exc}"
         return None, info

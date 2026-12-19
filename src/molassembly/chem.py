@@ -116,8 +116,34 @@ def load_molblock(molblock: str, *, sanitize: bool = True) -> Chem.Mol:
     return mol
 
 
+def for_molfile(mol: Chem.Mol) -> Chem.Mol:
+    """Keep unassigned tetrahedral centers unknown across 3D MDL round trips.
+
+    Without an explicit wavy bond a reader may infer an arbitrary R/S label
+    from the embedded coordinates. Prefer a bond to H, avoiding E/Z markers.
+    """
+    if not has_3d_conformer(mol):
+        return mol
+    if not any(a.GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED and
+               a.GetHybridization() == Chem.HybridizationType.SP3 and
+               a.GetTotalDegree() == 4 and a.GetTotalNumHs(includeNeighbors=True) <= 1
+               for a in mol.GetAtoms()):
+        return mol
+    copy = Chem.Mol(mol)
+    for item in Chem.FindPotentialStereo(copy):
+        if item.type != Chem.StereoType.Atom_Tetrahedral or item.specified == Chem.StereoSpecified.Specified:
+            continue
+        atom = copy.GetAtomWithIdx(item.centeredOn)
+        options = [b for b in atom.GetBonds() if b.GetBeginAtomIdx() == item.centeredOn
+                   and b.GetBondType() == Chem.BondType.SINGLE and b.GetBondDir() == Chem.BondDir.NONE]
+        if options:
+            bond = min(options, key=lambda b: (b.GetEndAtom().GetAtomicNum(), b.GetIdx()))
+            bond.SetBondDir(Chem.BondDir.UNKNOWN)
+    return copy
+
+
 def mol_to_molblock(mol: Chem.Mol) -> str:
-    return Chem.MolToMolBlock(mol, kekulize=True)
+    return Chem.MolToMolBlock(for_molfile(mol), kekulize=True)
 
 
 def ensure_3d(mol: Chem.Mol, *, seed: int = 0xF00D, optimize: bool = True) -> Chem.Mol:

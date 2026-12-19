@@ -184,3 +184,33 @@ def test_ingest_defaults_carbon_only_and_no_methyl(tmp_path, db):
     assert ethylamine.sites == []
     benzene = by_name["苯"]
     assert len(benzene.sites) == 6 and all(site.h_count == 1 for site in benzene.sites)
+
+def test_prespecified_and_unspecified_stereo_survive_3d_import(tmp_path, db):
+    from rdkit import Chem
+    from molassembly import chem
+
+    # E / Z / unassigned must remain three different entries, even after a reimport.
+    items = [("E", "C/C=C/C"), ("Z", r"C/C=C\C"), ("unknown", "CC=CC"),
+             ("tetra", "C[C@H](F)Cl"), ("unspecified", "CC(F)Cl")]
+    csv_path = _write_csv(tmp_path / "stereo.csv", items)
+    report = ingest_csv(db, csv_path, _config(id_col="name"))
+    assert report.failed == 0 and report.added == len(items)
+    keys = {Chem.MolToInchiKey(Chem.MolFromSmiles(smi)) for _, smi in items}
+    assert len(keys) == len(items)
+    for row in report.rows:
+        stored = db.get_fragment(row.fragment_id)
+        assert row.inchi_key == stored.inchi_key
+        assert chem.mol_properties(chem.load_molblock(stored.molblock))["inchi_key"] == row.inchi_key
+    assert {f.inchi_key for f in db.list_fragments(limit=None)} == keys
+    again = ingest_csv(db, csv_path, _config(id_col="name"))
+    assert again.duplicates == len(items) and again.failed == 0
+
+
+def test_wrong_prepared_identity_cannot_enter_database(tmp_path, db, monkeypatch):
+    from molassembly import prep
+
+    wrong = prep.prepare_from_smiles("C/C=C/C", PrepConfig(method="ff"))
+    monkeypatch.setattr(prep, "prepare_many", lambda *a, **kw: [wrong])
+    report = ingest_csv(db, _write_csv(tmp_path / "incorrect.csv", [("benzene", "c1ccccc1")]), _config())
+    assert report.failed == 1 and not report.added and db.count_fragments() == 0
+    assert "身份不一致" in report.rows[0].error

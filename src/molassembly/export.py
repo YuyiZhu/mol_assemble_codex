@@ -25,6 +25,7 @@ from typing import Iterable
 from rdkit import Chem
 from rdkit.Chem import Draw
 
+from .chem import for_molfile
 from .db import Database
 from .models import ProductRecord
 
@@ -166,7 +167,7 @@ class ProductExporter:
                 for key, value in self._diagnostics(product).items():
                     mol.SetProp(key, str(value))
                 mol.SetProp("score", f"{product.total_score:.5f}")
-                writer.write(mol)
+                writer.write(for_molfile(mol))
         finally:
             writer.close()
 
