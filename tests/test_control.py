@@ -114,8 +114,9 @@ def test_only_current_input_and_rejected_outputs(tmp_path):
 
 def test_multiple_auto_runs_verify_before_merging(tmp_path):
     cfg = make_config(tmp_path)
+    # Deliberately keep redundant paths to exercise export-time merging.
     cfg["auto_core"] = {"types": ["single"], "all_sites": True, "pick_mode": "sequential",
-                        "max_per_type": 5}
+                        "dedupe_site_pairs": False, "max_per_type": 5}
     cfg["parallel_runs"] = 2
     cfg["assembly"].pop("core")
     cfg["assembly"]["fragment_ids"] = [1]

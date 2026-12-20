@@ -254,9 +254,10 @@ class ControlFileRunner:
             check(auto, {"types", "max_per_type", "pick_mode", "all_sites", "pick_seed", "symmetric",
                          "enumerate_ez", "max_stereoisomers", "preserve_assigned_stereo", "initial_clash_scale",
                          "join_bond_type", "double_bond_only", "dedupe_cores", "open_bond_type", "opposite_units",
-                         "ff_filter", "xtb_filter"}, "auto_core")
+                         "dedupe_site_pairs", "ff_filter", "xtb_filter"}, "auto_core")
             boolean_fields(auto, ("all_sites", "symmetric", "double_bond_only", "dedupe_cores",
-                                  "opposite_units", "enumerate_ez", "preserve_assigned_stereo"), "auto_core")
+                                  "dedupe_site_pairs", "opposite_units", "enumerate_ez",
+                                  "preserve_assigned_stereo"), "auto_core")
             limit = auto.get("max_stereoisomers", 32)
             if type(limit) is not int or limit < 1:
                 raise ControlFileError("auto_core.max_stereoisomers 必须是正整数")
@@ -528,6 +529,7 @@ class ControlFileRunner:
                     pick_seed=pick_seed,
                     join_bond_type=join_bond_type,
                     dedupe_cores=dedupe_cores, splice=splice_config_from_dict(assembly.get("splice")),
+                    dedupe_site_pairs=auto.get("dedupe_site_pairs", True) if isinstance(auto, dict) else True,
                     open_bond_type=int(auto.get("open_bond_type", 0)) if isinstance(auto, dict) else 0,
                     opposite_units=bool(auto.get("opposite_units", False)) if isinstance(auto, dict) else False,
                 ).select()

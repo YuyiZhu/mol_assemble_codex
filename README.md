@@ -2,7 +2,7 @@
 
 用 JSON 控制文件从片段 CSV 构建分子，按位点、键级和左右臂规则枚举，生成三维结构，保留每步装配记录并导出 CSV 和 SDF。基于 [YuyiZhu/Mol_Assemble](https://github.com/YuyiZhu/Mol_Assemble) 的 [43c7b58](https://github.com/YuyiZhu/Mol_Assemble/commit/43c7b58927ebadc04772df3a4c1f7a497f5f676f) 继续开发，保留原项目的 [MIT 许可](LICENSE)。
 
-[控制文件指南](controls/README.md) · [完整参数手册](controls/parameters.md) · [参数路径 CSV](controls/parameters.csv) · [离线搜索版 HTML](controls/parameters.html) · [数据库结构与表关系](docs/07_database.md)
+[分子组合流程图与逐步参数](docs/08_workflow.md) · [控制文件指南](controls/README.md) · [完整参数手册](controls/parameters.md) · [参数路径 CSV](controls/parameters.csv) · [离线搜索版 HTML](controls/parameters.html) · [数据库结构与表关系](docs/07_database.md)
 
 ## 运行一个完整示例
 
@@ -30,6 +30,7 @@ uv sync --frozen --no-install-project
 | `auto_core.types = ["double"]` | 只选择双片段核心 |
 | `auto_core.join_bond_type = 2` | 两个核心单元之间建双键 |
 | `auto_core.open_bond_type = 2` 和 `opposite_units = true` | 在两半核心上分别开放一个能成双键的位点 |
+| `auto_core.dedupe_site_pairs = true` | 在每个核心构型内只拓展不等价的位点对。E、Z 分开保留 |
 | `assembly.layers = 1` 和 `symmetric = true` | 左右各接一层，使用相同的接入模板 |
 | `assembly.splice.bond_type = 2` | 两侧新键也必须为双键 |
 | `assembly.verify_3d_c2 = true` | 在整图对称检查之后，要求最终重原子的 180° 旋转 RMSD 不超过 0.5 Å |

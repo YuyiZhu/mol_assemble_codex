@@ -81,6 +81,8 @@ class CorePreparation:
         stats.update(enumerate_ez=self.enabled, max_stereoisomers=self.limit,
                      preserve_assigned_stereo=options.get("preserve_assigned_stereo", True),
                      initial_clash_scale=self.contacts.vdw_scale_severe,
+                     dedupe_site_pairs=options.get("dedupe_site_pairs", True),
+                     raw_site_pairs=0, equivalent_site_pairs_removed=0,
                      structures=0, variants=0, accepted=0, rejected=0, site_pairs=0, selected=0,
                      stereo_truncated=False, truncated_cores=[], optimizations={})
         if config.core_xtb_filter.enabled and not prep.xtb_available(config.core_xtb_filter.xtb_bin):

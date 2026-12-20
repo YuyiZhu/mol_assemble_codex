@@ -22,7 +22,8 @@
     "opposite_units": true,
     "max_per_type": "all",
     "all_sites": true,
-    "dedupe_cores": true
+    "dedupe_cores": true,
+    "dedupe_site_pairs": true
   },
   "assembly": {
     "symmetric": true,

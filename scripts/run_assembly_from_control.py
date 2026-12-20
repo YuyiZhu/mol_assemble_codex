@@ -41,6 +41,9 @@ def main() -> int:
         print(f"core preparation: structures={stats['structures']} variants={stats['variants']} "
               f"accepted={stats['accepted']} rejected={stats['rejected']} "
               f"stereo_truncated={stats['stereo_truncated']} selected={stats['selected']}")
+        print(f"open site pairs: raw={stats['raw_site_pairs']} "
+              f"equivalent_removed={stats['equivalent_site_pairs_removed']} "
+              f"before_limit={stats['site_pairs']} selected={stats['selected']}")
     if report.auto_cores:
         print(f"auto cores: {report.auto_cores}")
     if report.skipped_runs:

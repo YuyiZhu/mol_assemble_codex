@@ -32,7 +32,7 @@ uv sync --frozen --no-install-project
 | 两单元之间的键 | `auto_core.join_bond_type` | `2` |
 | 核心向外的位点类型 | `auto_core.open_bond_type` | `2` |
 | 左右开放位点各在一个单元 | `auto_core.opposite_units` | `true` |
-| 遍历合格的开放位点对，不限制每类个数 | `auto_core.all_sites` 和 `auto_core.max_per_type` | `true` 和 `"all"` |
+| 遍历合格的不等价开放位点对，不限制每类个数 | `auto_core.all_sites` 和 `auto_core.max_per_type` | `true` 和 `"all"` |
 | 左右臂对称，每边一层 | `assembly.symmetric` 和 `assembly.layers` | `true` 和 `1` |
 | 臂统一用双键，第一层也显式声明 | `assembly.splice.bond_type` 和 `assembly.layer_rules.both[0].bond_order` | `2` 和 `2` |
 | 检查三维 C₂ 对称性 | `assembly.verify_3d_c2` 和 `assembly.c2_3d_tolerance` | `true` 和 0.5 Å |
@@ -45,7 +45,7 @@ uv sync --frozen --no-install-project
 
 1. [顶层与文件路径](#p1)　14 项
 2. [片段导入与位点识别](#p2)　19 项
-3. [自动选择核心](#p3)　17 项
+3. [自动选择核心](#p3)　18 项
 4. [组装、对称性与搜索范围](#p4)　31 项
 5. [手动指定核心](#p5)　7 项
 6. [显式连接图中的每一条边](#p6)　5 项
@@ -122,7 +122,7 @@ JSON 字符串用双引号，布尔值用小写 true 或 false。表中的“省
 
 **位置**　`auto_core`
 
-程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。遍历全部合格位点对需同时设置 all_sites=true 和 max_per_type="all"。
+程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type="all"。
 
 | 参数 | 类型 | 默认值 | 示例值 | 用途、可选值与限制 |
 | --- | --- | --- | --- | --- |
@@ -131,8 +131,9 @@ JSON 字符串用双引号，布尔值用小写 true 或 false。表中的“省
 | `double_bond_only` | 布尔 | `false` | `false` | 旧式开关。true 等效于把核心内部 join_bond_type 设为 2，不能与 1 同用。false 仍尊重显式的 2。此项不限制两臂。 |
 | `open_bond_type` | 整数 | `0` | `2` | 只筛核心向外的两个开放位点。0 自动，1 单键，2 双键。非零时应与全局键级和第一层规则兼容。 |
 | `opposite_units` | 布尔 | `false` | `true` | 仅对 double 生效。true 要求左右两个开放位点分别来自两个不同单元。 |
-| `all_sites` | 布尔 | `false` | `true` | true 枚举每个保留核心的所有可交换开放位点对。false 优先取三维距离最远的一对。该开关不控制第二层及更外层。每个保留的立体异构体分别选点。 |
-| `dedupe_cores` | 布尔 | `true` | `true` | 按连接位点对称类别和核心结构身份去重。即使开启，同一核心不同开放位点对仍可能分别运行。 |
+| `all_sites` | 布尔 | `false` | `true` | true 保留每个立体异构体经位点对去重后的全部候选。false 从中取三维距离最远的一对。仍受 max_per_type 限制。 |
+| `dedupe_cores` | 布尔 | `true` | `true` | 拼接前合并等价的连接方式，拼接后合并相同核心结构。开放位点对的去重由 dedupe_site_pairs 单独控制。 |
+| `dedupe_site_pairs` | 布尔 | `true` | `true` | 在同一核心的同一立体构型内，按同时标记两个位点的分子图去重。E 和 Z 分开处理。开启 assembly.verify_3d_c2 时优先选核心 C₂ 拟合 RMSD 最小者，再按间距从大到小、位点序号从小到大选代表。false 保留等价路径。 |
 | `enumerate_ez` | 布尔 | `true` | `true` | 枚举自动核心中可区分、尚未指定的非环双键 E/Z。每个构型单独筛选，开放位点共用优化结果。终产物枚举由 assembly.enumerate_ez 单独控制。 |
 | `max_stereoisomers` | 正整数 | `32` | `32` | 每个核心最多尝试的原始立体赋值数，在异构体去重和筛选前计数。发生截断时查看 core_preparation.truncated_cores。 |
 | `preserve_assigned_stereo` | 布尔 | `true` | `true` | 保留输入片段已指定的 E/Z。设为 false 时重新枚举非环双键，保留手性中心。仅在 auto_core.enumerate_ez 开启时生效。 |

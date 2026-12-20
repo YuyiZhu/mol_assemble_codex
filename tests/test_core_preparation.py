@@ -7,11 +7,12 @@ import pytest
 from rdkit import Chem
 from rdkit.Chem import rdMolTransforms
 
-from molassembly import chem, prep, provenance, stereo
+from molassembly import chem, prep, provenance, stereo, templates
 from molassembly.control import ControlFileRunner
 from molassembly.core_preparation import check_optimization
 from molassembly.db import Database
 from molassembly.fragments import FragmentLibrary
+from molassembly.symmetric import _halfturn_rmsd, find_auto_symmetric_cores
 
 
 def config(tmp_path, ring="C1COCCO1"):
@@ -84,6 +85,61 @@ def test_both_isomers_optimized_once_before_multiple_sites(tmp_path, xtb, symmet
         for product in report.products:
             assert provenance.replay_product(db, library, product.product_id).ok
             assert not json.loads(product.seed_json or "{}").get("double_stereo")
+
+
+def test_site_pair_reduction_is_local_to_each_isomer(tmp_path, xtb):
+    cfg = config(tmp_path, "C1COCO1")
+    cfg["assembly"].update(
+        verify_3d_c2=True, assess={"relax": True, "relax_radius": 100, "relax_max_iters": 1200},
+    )
+    reduced = run(tmp_path, cfg)
+    assert reduced.ok, reduced.error
+    stats = reduced.core_preparation
+    assert stats["dedupe_site_pairs"] is True and stats["raw_site_pairs"] == 8
+    assert stats["equivalent_site_pairs_removed"] == 3
+    assert stats["site_pairs"] == stats["selected"] == len(reduced.run_ids) == 5
+    labels = [tuple(b["label"] for b in r["core"]["ez"]) for r in reduced.run_summaries]
+    assert labels.count(("E",)) == labels.count(("Z",)) == 2
+    assert labels.count(()) == 1
+    assert len(xtb) == 4
+
+    cfg["auto_core"]["dedupe_site_pairs"] = False
+    exhaustive = run(tmp_path, cfg)
+    assert exhaustive.ok, exhaustive.error
+    assert exhaustive.core_preparation["equivalent_site_pairs_removed"] == 0
+    assert len(exhaustive.run_ids) == 8
+    assert len(reduced.products) == 6 and len(exhaustive.products) > 6
+    assert {p.inchi_key for p in reduced.products} == {p.inchi_key for p in exhaustive.products}
+
+
+def test_site_representative_prioritizes_core_c2_fit_without_cutoff(tmp_path):
+    cfg = config(tmp_path, "C1CCCCC1")
+    cfg["auto_core"].pop("xtb_filter")
+    cfg["assembly"].update(verify_3d_c2=True, c2_3d_tolerance=1e-9)
+    report = run(tmp_path, cfg)
+    assert report.ok, report.error
+    assert report.core_preparation["raw_site_pairs"] == 9
+    assert report.core_preparation["selected"] == 3
+    with Database(cfg["prod_db"], create=False) as db:
+        library = FragmentLibrary(db.list_fragments(limit=None))
+        roots = list(db.list_products(kind="core"))
+    raw = find_auto_symmetric_cores(
+        library, types=("double",), join_bond_type=2, open_bond_type=2, opposite_units=True,
+        all_sites=True, max_per_type=None, dedupe_site_pairs=False,
+    )
+    best = {}
+    for spec in raw:
+        seed = provenance.build_core(spec, library)
+        a, b = (s.atom_idx for s in seed.open_sites)
+        key = templates.labeled_pair_key(seed.mol, a, b)
+        rmsd = _halfturn_rmsd(seed.mol, {a}, {b})
+        best[key] = min(best.get(key, float("inf")), rmsd)
+    assert len(roots) == len(best) == 3
+    for root in roots:
+        mol = chem.load_molblock(root.molblock)
+        a, b = (site[0] for site in json.loads(root.seed_json)["open_sites"])
+        key = templates.labeled_pair_key(mol, a, b)
+        assert _halfturn_rmsd(mol, {a}, {b}) == pytest.approx(best.pop(key), abs=1e-4)
 
 
 def test_later_substitution_unlocks_ez(tmp_path, xtb):
@@ -208,6 +264,7 @@ def test_ranking_uses_optimized_geometry(tmp_path, xtb, monkeypatch):
 
 
 @pytest.mark.parametrize("field, value", [
+    ("dedupe_site_pairs", 1),
     ("max_stereoisomers", 0), ("max_stereoisomers", True), ("preserve_assigned_stereo", "true"),
     ("enumerate_ez", 1), ("initial_clash_scale", 0), ("initial_clash_scale", 1.5),
 ])

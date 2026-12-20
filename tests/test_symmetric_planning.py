@@ -101,6 +101,25 @@ def test_roles_and_monotopic_restrictions_apply_to_both_engines():
         assert not run_assembly(db, lib, cfg).ok
 
 
+def test_equivalent_site_pairs_keep_ortho_meta_para_before_limiting():
+    lib = FragmentLibrary()
+    lib.add_from_smiles("benzene", "c1ccccc1", fragment_id="b")
+    frag = lib.get("b")
+    mol = chem.load_molblock(frag.molblock)
+    opts = dict(types=("single",), all_sites=True, pick_mode="sequential")
+    raw = find_auto_symmetric_cores(lib, **opts, max_per_type=None, dedupe_site_pairs=False)
+    reps = find_auto_symmetric_cores(lib, **opts, max_per_type=None)
+    assert len(raw) == 15 and len(reps) == 3
+
+    def span(core):
+        a, b = (frag.sites[i].atom_idx for i in core.open_sites)
+        return len(Chem.GetShortestPath(mol, a, b)) - 1
+
+    assert {span(core) for core in reps} == {1, 2, 3}
+    assert find_auto_symmetric_cores(lib, **opts, max_per_type=2) == reps[:2]
+    assert reps == find_auto_symmetric_cores(lib, **opts, max_per_type=None, dedupe_cores=False)
+
+
 def test_auto_core_examines_all_distinct_joins():
     lib = FragmentLibrary()
     lib.add_from_smiles("pyridine", "c1ccncc1", fragment_id="p")

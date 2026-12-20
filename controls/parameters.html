@@ -36,7 +36,7 @@ tr:hover td{background:#f2f7fa!important}
 @media print{header{padding:0}.bar,nav{display:none}.container{display:block;padding:0}.group table,table{min-width:0!important;table-layout:fixed;font-size:9pt}.scroll,pre{overflow:visible}pre code{color:var(--ink);white-space:pre-wrap}th,td{padding:5px}tr{break-inside:avoid}h2{break-after:avoid}html{font-size:10pt}}
 </style></head>
 <body>
-<header><span>MOLASSEMBLY　/　v0.3</span><h1>MolAssembly 0.3 控制文件参数手册</h1></header><div class="bar"><div class="controls"><input type="search" aria-label="搜索参数" placeholder="搜索完整路径、参数名或说明，如 open_sites、双键、评分"><button type="button">清空</button><output aria-live="polite">160 / 160 行</output></div></div><div class="container"><nav aria-label="章节目录"><div id="quick"><a href="#guide">使用方法</a>　<a href="#cores">核心和开放位点</a></div><ol>
+<header><span>MOLASSEMBLY　/　v0.3</span><h1>MolAssembly 0.3 控制文件参数手册</h1></header><div class="bar"><div class="controls"><input type="search" aria-label="搜索参数" placeholder="搜索完整路径、参数名或说明，如 open_sites、双键、评分"><button type="button">清空</button><output aria-live="polite">161 / 161 行</output></div></div><div class="container"><nav aria-label="章节目录"><div id="quick"><a href="#guide">使用方法</a>　<a href="#cores">核心和开放位点</a></div><ol>
 <li><a href="#p1">顶层与文件路径</a></li>
 <li><a href="#p2">片段导入与位点识别</a></li>
 <li><a href="#p3">自动选择核心</a></li>
@@ -97,7 +97,7 @@ tr:hover td{background:#f2f7fa!important}
 <td><code>true</code></td>
 </tr>
 <tr>
-<td>遍历合格的开放位点对，不限制每类个数</td>
+<td>遍历合格的不等价开放位点对，不限制每类个数</td>
 <td><code>auto_core.all_sites</code> 和 <code>auto_core.max_per_type</code></td>
 <td><code>true</code> 和 <code>"all"</code></td>
 </tr>
@@ -388,7 +388,7 @@ tr:hover td{background:#f2f7fa!important}
 </table></div></section>
 <section id="p3" class="group"><h2>03　自动选择核心</h2>
 <p><strong>位置</strong>　<code>auto_core</code></p>
-<p>程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。遍历全部合格位点对需同时设置 all_sites=true 和 max_per_type="all"。</p>
+<p>程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type="all"。</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -440,14 +440,21 @@ tr:hover td{background:#f2f7fa!important}
 <td>布尔</td>
 <td><code>false</code></td>
 <td><code>true</code></td>
-<td>true 枚举每个保留核心的所有可交换开放位点对。false 优先取三维距离最远的一对。该开关不控制第二层及更外层。每个保留的立体异构体分别选点。</td>
+<td>true 保留每个立体异构体经位点对去重后的全部候选。false 从中取三维距离最远的一对。仍受 max_per_type 限制。</td>
 </tr>
 <tr data-fields="auto_core.dedupe_cores">
 <td data-field="dedupe_cores" tabindex="0" title="auto_core.dedupe_cores"><code>dedupe_cores</code></td>
 <td>布尔</td>
 <td><code>true</code></td>
 <td><code>true</code></td>
-<td>按连接位点对称类别和核心结构身份去重。即使开启，同一核心不同开放位点对仍可能分别运行。</td>
+<td>拼接前合并等价的连接方式，拼接后合并相同核心结构。开放位点对的去重由 dedupe_site_pairs 单独控制。</td>
+</tr>
+<tr data-fields="auto_core.dedupe_site_pairs">
+<td data-field="dedupe_site_pairs" tabindex="0" title="auto_core.dedupe_site_pairs"><code>dedupe_site_pairs</code></td>
+<td>布尔</td>
+<td><code>true</code></td>
+<td><code>true</code></td>
+<td>在同一核心的同一立体构型内，按同时标记两个位点的分子图去重。E 和 Z 分开处理。开启 assembly.verify_3d_c2 时优先选核心 C₂ 拟合 RMSD 最小者，再按间距从大到小、位点序号从小到大选代表。false 保留等价路径。</td>
 </tr>
 <tr data-fields="auto_core.enumerate_ez">
 <td data-field="enumerate_ez" tabindex="0" title="auto_core.enumerate_ez"><code>enumerate_ez</code></td>
@@ -1643,7 +1650,7 @@ function update(){
  }
  for(const id of ['guide','notes','quick'])document.getElementById(id).hidden=!!words.length;
  document.getElementById('empty').hidden=n>0;
- count.textContent=n+' / 160 行';
+ count.textContent=n+' / 161 行';
 }
 function onChange(){update();if(window.scrollY>120)window.scrollTo(0,document.querySelector('header').offsetHeight)}
 function clearSearch(){box.value='';onChange();box.focus()}

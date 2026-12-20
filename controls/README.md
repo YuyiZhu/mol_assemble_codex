@@ -1,5 +1,7 @@
 # JSON 控制文件指南
 
+[分子组合流程图](../docs/08_workflow.md) 按执行顺序说明各步的参数、判断条件和输出。
+
 查找某个字段的默认值、取值范围或互斥条件，请看 [完整参数手册](parameters.md)。可直接跳转到 [自动选择核心](parameters.md#p3)、[手动指定核心和开放位点](parameters.md#p5)、[分层规则](parameters.md#p8) 和 [评分与松弛](parameters.md#p12)。也可以下载 [完整字段路径 CSV](parameters.csv) 或在浏览器中打开下载后的 [离线搜索版 HTML](parameters.html)。
 
 从项目根目录执行。控制文件可以放在任意位置。JSON 中的相对路径相对于**当前工作目录**，路径中有空格时在 shell 中加引号。
@@ -59,6 +61,7 @@ uv sync --frozen --no-install-project
     "open_bond_type": 2,
     "opposite_units": true,
     "all_sites": true,
+    "dedupe_site_pairs": true,
     "max_per_type": "all",
     "dedupe_cores": true
   },
@@ -76,7 +79,9 @@ uv sync --frozen --no-install-project
 上面是核心与组装部分，实际运行还需完整控制文件的输入和输出字段。
 
 - `types` 可选 `single` 或 `double`。`join_bond_type` 约束两个核心单元的连接。`open_bond_type` 约束第一层的核心开放位点。`opposite_units` 让两个开放位点分布在不同核心单元上。`splice.bond_type` 对臂的拼接统一限定键级，核心未明确指定时也使用该设置。
-- `all_sites` 枚举可交换的开放位点对。`dedupe_cores` 合并等价的核心连接，不会删除所有等价开放路径。`max_per_type` 默认每类取 1，`"all"` 表示不限制。`pick_mode` 默认 `"best"`，按开放位点间距降序，也可用 `"sequential"` 或 `"random"` 和 `pick_seed`。
+- `dedupe_cores` 合并等价核心连接和相同核心结构。`dedupe_site_pairs` 默认也为 true，在每个核心的每个立体构型内独立合并等价开放位点对。两个位点同时标记，邻、间、对位分别保留。设为 false 可恢复等价路径。
+- 每组优先选间距大的代表，间距相同取序号小的。开启 `assembly.verify_3d_c2` 时先比较核心的 180° 旋转拟合 RMSD，再按间距和序号打破平局。核心拟合只用于选择代表，`c2_3d_tolerance` 在终产物上判定。等价位点的具体三维构象和评分可能不同。
+- `all_sites: true` 保留每个构型去重后的全部位点对，false 只取其中间距最大的一对。`max_per_type` 默认每类取 1，`"all"` 表示不限制。`pick_mode` 默认 `"best"`，按开放位点间距降序，也可用 `"sequential"` 或 `"random"` 和 `pick_seed`。
 - 固定核心使用 `assembly.core.units`，例如 `{"units":["hub"],"open_sites":[0,3]}`。两个单元还要用 `"joins":[[0,0]]` 指定各自在原片段中的位点序号。`open_sites` 为核心连接后剩余位点列表中的两个序号。**位点序号从 0 开始，与原子序号是两套编号**。
 - 内置 C–H 规则按有效氢数成键。双方各 1 个有效氢形成单键，双方各 2 个有效氢形成双键。混合键级、甲基和乙基中的 `R–CH2–CH3` 亚甲基不参与这类拼接。末端 `=CH2` 默认视作 1 个有效氢，可通过 `allow_unsaturated_2h_as_1h` 关闭。键级 `0` 自动判断，`1` 或 `2` 只接受匹配位点。
 
@@ -92,13 +97,13 @@ uv sync --frozen --no-install-project
 
 1. **拼接和去重**　按位点规则拼接，默认执行 RDKit 化学合法性检查。`dedupe_cores: true` 合并等价连接及重复核心。此时只收集剩余位点。
 2. **核心 E/Z**　`auto_core.enumerate_ez` 默认开启。仅枚举可区分、尚未指定的非环双键。两端取代路径等价的双键不产生额外分支。`preserve_assigned_stereo: true` 保留片段已有构型。设为 false 会重新枚举已指定的非环双键，仍保留手性中心。关闭核心枚举时忽略此选项。
-3. **数量上限**　`auto_core.max_stereoisomers: 32` 对每个核心最多尝试 32 种原始赋值。例如 6 根独立可分辨双键有 64 种组合，只尝试前 32 种，再去重并筛选。需要检查 `summary.json` 中的 `core_preparation.stereo_truncated` 和 `truncated_cores`。若要让全部合格构型和位点进入拓展，设置 `all_sites: true`、`max_per_type: "all"`。后者默认仅取 1 项，限量在优化后生效。
+3. **数量上限**　`auto_core.max_stereoisomers: 32` 对每个核心最多尝试 32 种原始赋值。例如 6 根独立可分辨双键有 64 种组合，只尝试前 32 种，再去重并筛选。需要检查 `summary.json` 中的 `core_preparation.stereo_truncated` 和 `truncated_cores`。若要让全部合格构型和不等价位点对进入拓展，设置 `all_sites: true`、`max_per_type: "all"`。后者默认仅取 1 项，限量在优化后生效。
 4. **初始碰撞**　默认只查非键重原子对，排除相隔一至两根键的原子。若距离小于两原子范德华半径之和乘 `auto_core.initial_clash_scale`（默认 0.50），计一次严重碰撞。数量超过 `assembly.assess.max_severe_clashes`（默认 0）时跳过这次优化。是否包含氢沿用 `assembly.assess.include_h_contacts`。初始结构留出松弛空间，最终评估仍使用 `assembly.assess.vdw_scale_severe`。
 5. **分别优化**　启用核心 xTB 或力场过滤器后，每个构型单独优化。优化失败只淘汰该候选。`sample_select: "energy"` 仅在同一立体赋值内比较不同取向。两种过滤器都关闭时直接使用初始坐标。
 6. **优化后核查**　按优化坐标和 1.25 倍共价半径和推断连接，逐原子比较断键和新增键，检查已指定的双键和四面体构型是否翻转，再检查适用的连接二面角。坐标推断不能单独判定所有键级变化，近距离非键接触也可能引起误判。
-7. **开放位点与拓展**　用优化后的核心重新判断位点对称性和空间距离。不同位点方案、不同层数共用同一构型的优化结果。每个入选方案在对应运行中先保存核心节点，再拓展双臂。终产物的 `assembly.enumerate_ez` 和 `assembly.max_stereoisomers` 单独控制最后一次枚举。此时核心中原先两侧等价的双键也可能变得可区分，已经赋值的构型保持不变。
+7. **开放位点与拓展**　用通过筛选的核心重新判断位点对称性和空间距离，再按构型分别去重。不同位点方案、不同层数共用同一构型的优化结果。每个入选方案在对应运行中先保存核心节点，再拓展双臂。终产物的 `assembly.enumerate_ez` 和 `assembly.max_stereoisomers` 单独控制最后一次枚举。此时核心中原先两侧等价的双键也可能变得可区分，已经赋值的构型保持不变。
 
-查看 `runs/core_ez_xtb/summary.json`。在 `core_preparation` 中，`structures` 是进入枚举的核心数，`variants` 是枚举去重后的构型数，`accepted` 表示通过几何筛选，`site_pairs` 和 `selected` 分别统计每类限量前后的候选数。没有对称开放位点的构型不会进入拓展。失败原因见 `skipped_runs`。各轮的 `runs[].core.ez` 给出核心阶段的实际 E/Z 标签，`optimization` 记录优化方法、能量和适用的连接角。`-ez1`、`-ez2` 是枚举序号，实际标签请读 `ez`。
+查看 `runs/core_ez_xtb/summary.json`。在 `core_preparation` 中，`structures` 是进入枚举的核心数，`variants` 是枚举去重后的构型数，`accepted` 表示通过几何筛选，`raw_site_pairs` 是合格的原始位点对数，`equivalent_site_pairs_removed` 是对称去重移除数，`site_pairs` 是经过 `all_sites` 选择后、每类限量前的数量，`selected` 是限量后入选的数量。没有对称开放位点的构型不会进入拓展。失败原因见 `skipped_runs`。各轮的 `runs[].core.ez` 给出核心阶段的实际 E/Z 标签，`optimization` 记录优化方法、能量和适用的连接角。`-ez1`、`-ez2` 是枚举序号，实际标签请读 `ez`。
 
 ## 分层和搜索
 

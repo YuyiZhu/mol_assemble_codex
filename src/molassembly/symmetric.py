@@ -1098,7 +1098,8 @@ def _order_core_candidates(
     return ordered
 
 
-def _auto_open_pairs(base, seed, cfg, unit_size, open_bond_type, opposite_units, all_sites):
+def _auto_open_pairs(base, seed, cfg, unit_size, open_bond_type, opposite_units, all_sites,
+                     *, dedupe_site_pairs, preparation):
     # E/Z assignments can split symmetry classes. Rank the finished graph anew.
     ranks = _site_rank_in_mol(seed.mol)
     groups = defaultdict(list)
@@ -1106,18 +1107,42 @@ def _auto_open_pairs(base, seed, cfg, unit_size, open_bond_type, opposite_units,
         order = chem.coupling_order(seed.mol.GetAtomWithIdx(site.atom_idx), cfg.allow_unsaturated_2h_as_1h)
         if order and open_bond_type in (0, order) and cfg.bond_type in (0, order):
             groups[(ranks[site.atom_idx], order)].append((idx, site.atom_idx))
-    pairs = []
+    # Each invocation sees exactly one prepared stereoisomer. Keep the two
+    # marked atoms on the *same* graph so e.g. ortho/meta/para stay distinct.
+    classes = defaultdict(list)
     for group in groups.values():
         for (i, a), (j, b) in combinations(group, 2):
             if opposite_units and seed.join_junction:
                 boundary = unit_size - seed.join_junction.bond_type
                 if (a < boundary) == (b < boundary):
                     continue
-            if a == b or templates.labeled_pair_key(seed.mol, a, b) != templates.labeled_pair_key(seed.mol, b, a):
+            if a == b:
                 continue
-            label = f"{base.core_id}-{i}-{j}" if all_sites else base.core_id
-            core = replace(base, core_id=label, open_sites=[i, j])
-            pairs.append((_distance(seed.mol, a, b), core, seed))
+            key = templates.labeled_pair_key(seed.mol, a, b)
+            if key != templates.labeled_pair_key(seed.mol, b, a):
+                continue
+            # Swappability above makes the ordered key independent of pair order.
+            classes[key if dedupe_site_pairs else (i, j)].append((i, j, a, b, _distance(seed.mol, a, b)))
+
+    prefer_c2 = preparation is not None and preparation.cfg.verify_3d_c2
+
+    def rank(pair):
+        i, j, a, b, distance = pair
+        # Equivalent sites need not be equivalent in this particular conformer.
+        # Use the core fit only to choose a representative, never as a cutoff.
+        rmsd = _halfturn_rmsd(seed.mol, {a}, {b}) if prefer_c2 else 0.0
+        return round(rmsd, 6), -distance, i, j
+
+    if preparation:
+        raw = sum(map(len, classes.values()))
+        preparation.stats["raw_site_pairs"] += raw
+        preparation.stats["equivalent_site_pairs_removed"] += raw - len(classes)
+    pairs = []
+    for members in classes.values():
+        i, j, _, _, distance = members[0] if len(members) == 1 else min(members, key=rank)
+        label = f"{base.core_id}-{i}-{j}" if all_sites else base.core_id
+        core = replace(base, core_id=label, open_sites=[i, j])
+        pairs.append((distance, core, seed))
     return pairs
 
 
@@ -1131,6 +1156,7 @@ def find_auto_symmetric_cores(
     pick_seed: int = 0,
     join_bond_type: int = 0,
     dedupe_cores: bool = True,
+    dedupe_site_pairs: bool = True,
     splice: SpliceConfig | None = None,
     open_bond_type: int = 0,
     opposite_units: bool = False,
@@ -1193,7 +1219,8 @@ def find_auto_symmetric_cores(
                 variants = preparation.variants(base, seed, library) if preparation else [(base, seed)]
                 for spec, prepared in variants:
                     pairs = _auto_open_pairs(
-                        spec, prepared, cfg, raw.GetNumAtoms(), open_bond_type, opposite_units, all_sites
+                        spec, prepared, cfg, raw.GetNumAtoms(), open_bond_type, opposite_units, all_sites,
+                        dedupe_site_pairs=dedupe_site_pairs, preparation=preparation,
                     )
                     if pairs:
                         per_fragment.extend(pairs if all_sites else [max(pairs, key=lambda x: x[0])])
@@ -1237,6 +1264,7 @@ class AutoCoreSelector:
         pick_seed: int = 0,
         join_bond_type: int = 0,
         dedupe_cores: bool = True,
+        dedupe_site_pairs: bool = True,
         splice: SpliceConfig | None = None,
         open_bond_type: int = 0,
         opposite_units: bool = False,
@@ -1250,6 +1278,7 @@ class AutoCoreSelector:
         self.pick_seed = int(pick_seed)
         self.join_bond_type = int(join_bond_type or 0)
         self.dedupe_cores = bool(dedupe_cores)
+        self.dedupe_site_pairs = bool(dedupe_site_pairs)
         self.splice = splice
         self.open_bond_type = open_bond_type
         self.opposite_units = opposite_units
@@ -1266,6 +1295,7 @@ class AutoCoreSelector:
             pick_seed=self.pick_seed,
             join_bond_type=self.join_bond_type,
             dedupe_cores=self.dedupe_cores, splice=self.splice,
+            dedupe_site_pairs=self.dedupe_site_pairs,
             open_bond_type=self.open_bond_type, opposite_units=self.opposite_units,
             preparation=self.preparation,
         )

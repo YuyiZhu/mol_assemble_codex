@@ -19,6 +19,7 @@
     "open_bond_type": 2,
     "opposite_units": true,
     "dedupe_cores": true,
+    "dedupe_site_pairs": true,
     "enumerate_ez": true,
     "max_stereoisomers": 32,
     "preserve_assigned_stereo": true,
