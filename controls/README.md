@@ -15,6 +15,7 @@ uv sync --frozen --no-install-project
 | 控制文件 | 任务 |
 |---|---|
 | [double_symmetric_l1.json](double_symmetric_l1.json) | 两个相同核心单元，三处新键全为双键，左右各一层，合并并核验 |
+| [double_symmetric_l1_full.json](double_symmetric_l1_full.json) | 同一任务的完整配置，展开导入、几何、评分、过滤和导出设置，含中文说明及 PNG 预览 |
 | [donor_pi_acceptor.json](donor_pi_acceptor.json) | 两层双臂，第一层限定噻吩，第二层左右分别限定供体和受体 |
 | [star.json](star.json) | 一个核心接三个臂 |
 | [closure.json](closure.json) | 三个单元首尾闭环 |
@@ -23,6 +24,18 @@ uv sync --frozen --no-install-project
 | [example_csv_to_products.json](example_csv_to_products.json) | 上游自带的双臂两层示例，含 `clean: true`，每类核心选一个，每次最多保留 200 个产物 |
 
 部分上游示例引用外部片段库，如 `all_double_symmetric.json`。这类文件需要先提供其指定的 SQLite 库。
+
+## 使用完整控制文件
+
+从项目根目录运行下列命令。完整版使用 [自带的 5 个片段](../examples/double_demo.csv)，输出单独写到 `runs/double_demo_full/`。输入和输出文件均可替换，`_comment` 只作说明，保留或删除都可以。
+
+```bash
+.venv/bin/python scripts/run_assembly_from_control.py controls/double_symmetric_l1_full.json --validate-only
+.venv/bin/python scripts/run_assembly_from_control.py controls/double_symmetric_l1_full.json --quiet
+.venv/bin/python scripts/audit_double_l1.py controls/double_symmetric_l1_full.json
+```
+
+本例采用自动核心模式，`auto_core` 继承 `assembly.symmetric`。若要固定核心，删除 `auto_core`，再按 [手动核心示例](parameters.md#p5) 设置 `assembly.core`。一层任务两侧共用 `layer_rules.both`，末层没有下一步延伸位点，因此省略 `growth_smarts`。
 
 ## 输入、导入与保存
 

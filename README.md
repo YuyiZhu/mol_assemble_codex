@@ -21,6 +21,8 @@ uv sync --frozen --no-install-project
 
 [全双键对称一层控制文件](controls/double_symmetric_l1.json) 生成 `A=B=B=A`。中间两个 B 是同一核心片段的两份副本，两端 A 也是同一片段的两份副本。A 和 B 可以相同。
 
+需要逐项调整时，使用 [带中文说明的完整控制文件](controls/double_symmetric_l1_full.json)。它沿用上面的组装规则，另将结果和 PNG 预览写到 `runs/double_demo_full/`。见 [完整示例的运行命令](controls/README.md#使用完整控制文件)。
+
 | 设置 | 含义 |
 |---|---|
 | `auto_core.types = ["double"]` | 只选择双片段核心 |
