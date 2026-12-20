@@ -31,7 +31,8 @@
   },
   "run_id": "",
   "auto_core": {
-    "_comment": "仅负责核心。double 用同一片段的两个副本。内部键由 join_bond_type 指定，开放位点由 open_bond_type 筛选。每个核心 E/Z 构型独立选点。",
+    "_comment": "workers 仅控制自动核心进程数，1 串行，0 自动选择，最多 8。double 用同一片段的两个副本。内部键由 join_bond_type 指定，开放位点由 open_bond_type 筛选。每个核心 E/Z 构型独立选点。",
+    "workers": 2,
     "types": ["double"],
     "join_bond_type": 2,
     "double_bond_only": false,

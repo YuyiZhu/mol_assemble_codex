@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 from dataclasses import replace
 
 from rdkit import Chem
@@ -70,6 +71,9 @@ class CorePreparation:
     """Run-level work shared by all site pairs, layer counts and worker processes."""
 
     def __init__(self, options: dict, stats: dict, skipped: list):
+        self.options = options
+        requested = options.get("workers", 1)
+        self.workers = requested or min(8, os.cpu_count() or 1)
         self.splice = splice_config_from_dict(options.get("splice"))
         self.xtb = xtb_filter_config_from_dict(options.get("xtb_filter"))
         self.ff = ff_filter_config_from_dict(options.get("ff_filter"))
@@ -86,7 +90,8 @@ class CorePreparation:
         self.stats = stats
         self.skipped = skipped
         self.seeds: dict[str, provenance.CoreBuildResult] = {}
-        stats.update(enumerate_ez=self.enabled, max_stereoisomers=self.limit,
+        stats.update(requested_workers=requested, workers=self.workers,
+                     enumerate_ez=self.enabled, max_stereoisomers=self.limit,
                      preserve_assigned_stereo=options.get("preserve_assigned_stereo", True),
                      initial_clash_scale=self.contacts.vdw_scale_severe,
                      include_h_contacts=self.contacts.include_h_contacts,
@@ -97,6 +102,15 @@ class CorePreparation:
                      stereo_truncated=False, truncated_cores=[], optimizations={})
         if self.xtb.enabled and not prep.xtb_available(self.xtb.xtb_bin):
             raise ValueError(f"xTB 不可用：{self.xtb.xtb_bin}")
+
+    def merge(self, stats, skipped):
+        """Merge one isomer's results in enumeration order in the parent."""
+        for key in ("accepted", "rejected", "raw_site_pairs", "equivalent_site_pairs_removed"):
+            self.stats[key] += stats.get(key, 0)
+        totals = self.stats["optimizations"]
+        for key, count in stats.get("optimizations", {}).items():
+            totals[key] = totals.get(key, 0) + count
+        self.skipped.extend(skipped)
 
     def _samples(self, base, seed, variant, library):
         junction = seed.join_junction
@@ -137,7 +151,7 @@ class CorePreparation:
             raise ValueError("，".join(dict.fromkeys(errors)) or "核心优化失败")
         return selected.candidate.mol, selected.meta
 
-    def variants(self, base: CoreSpec, seed, library):
+    def assignments(self, base: CoreSpec, seed):
         self.stats["structures"] += 1
         mol = stereo.clear_alkene_assignments(seed.mol) if self.reset else seed.mol
         for index, variant in enumerate(stereo.variants(mol, self.enabled, self.limit), 1):
@@ -146,25 +160,28 @@ class CorePreparation:
                 self.stats["truncated_cores"].append(base.core_id)
             self.stats["variants"] += 1
             name = f"{base.core_id}-ez{index}" if variant.recipe else base.core_id
-            labels = _labels(variant.mol)
-            try:
-                optimized, details = self._optimize(base, seed, variant, library)
-            except ValueError as exc:
-                self.stats["rejected"] += 1
-                self.skipped.append({"core_id": name, "stage": "core_preparation",
-                                     "ez": labels, "error": str(exc)})
-                continue
-            data = json.loads(seed.seed_json)
-            data.update(core_id=name, double_stereo=variant.recipe, reset_double_stereo=self.reset,
-                        ez=labels, optimization=details, stereo_truncated=variant.truncated)
-            junction = seed.join_junction
-            if junction:
-                a, b = junction.parent_atom, junction.fragment_atom
-                left, right = chem._junction_angles(optimized, a, b)
-                junction = replace(junction, parent_angle=left, fragment_angle=right,
-                                   bond_length=rdMolTransforms.GetBondLength(optimized.GetConformer(), a, b))
-                data["join_junction"] = provenance._junction_to_dict(junction)
-            prepared = replace(seed, join_junction=junction, seed_json=json.dumps(data, ensure_ascii=False))
-            sampling.update_geometry(prepared, optimized)
-            self.stats["accepted"] += 1
-            yield replace(base, core_id=name), prepared
+            yield replace(base, core_id=name), variant
+
+    def prepare(self, spec, seed, variant, library):
+        labels = _labels(variant.mol)
+        try:
+            optimized, details = self._optimize(spec, seed, variant, library)
+        except ValueError as exc:
+            self.stats["rejected"] += 1
+            self.skipped.append({"core_id": spec.core_id, "stage": "core_preparation",
+                                 "ez": labels, "error": str(exc)})
+            return None
+        data = json.loads(seed.seed_json)
+        data.update(core_id=spec.core_id, double_stereo=variant.recipe, reset_double_stereo=self.reset,
+                    ez=labels, optimization=details, stereo_truncated=variant.truncated)
+        junction = seed.join_junction
+        if junction:
+            a, b = junction.parent_atom, junction.fragment_atom
+            left, right = chem._junction_angles(optimized, a, b)
+            junction = replace(junction, parent_angle=left, fragment_angle=right,
+                               bond_length=rdMolTransforms.GetBondLength(optimized.GetConformer(), a, b))
+            data["join_junction"] = provenance._junction_to_dict(junction)
+        prepared = replace(seed, join_junction=junction, seed_json=json.dumps(data, ensure_ascii=False))
+        sampling.update_geometry(prepared, optimized)
+        self.stats["accepted"] += 1
+        return prepared

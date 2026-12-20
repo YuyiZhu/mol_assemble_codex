@@ -26,9 +26,11 @@ import os
 import random
 import time
 import uuid
-from collections import defaultdict
+from collections import defaultdict, deque
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from contextlib import nullcontext
+from functools import partial
 from itertools import combinations, combinations_with_replacement, islice, chain
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Sequence
 
@@ -41,7 +43,7 @@ from .core_preparation import CorePreparation, with_open_sites
 from .db import Database
 from .fragments import FragmentLibrary
 from .models import (
-    Kind, atom_sources_to_json,
+    FragmentSpec, Kind, atom_sources_to_json,
     OpenSite,
     ProductRecord,
     SiteSpec,
@@ -1131,6 +1133,114 @@ def _auto_open_pairs(base, seed, cfg, unit_size, open_bond_type, opposite_units,
     return pairs
 
 
+def _init_core_worker():
+    # The xTB processes launched by concurrent core jobs share the CPU budget.
+    for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+        os.environ[key] = "1"
+
+
+def _ordered_core_map(pool, workers, fn, jobs):
+    """Bound the pending 3D structures and preserve the input order for ranking."""
+    if pool is None:
+        yield from map(fn, jobs)
+        return
+    pending = deque()
+    for job in jobs:
+        pending.append(pool.submit(fn, job))
+        if len(pending) >= 2 * workers:
+            yield pending.popleft().result()
+    while pending:
+        yield pending.popleft().result()
+
+
+@dataclass
+class _AutoCandidate:
+    spec: CoreSpec
+    fragment: FragmentSpec
+    unit_size: int
+    seed: provenance.CoreBuildResult | None = None
+    recipe: list[list[int]] = field(default_factory=list)
+    truncated: bool = False
+
+
+def _auto_bases(library, kind, cfg, join_bond_type, dedupe_cores):
+    for frag in library:
+        if len(frag.sites) < 2:
+            continue
+        fid = frag.fragment_id
+        raw = chem.load_molblock(frag.molblock)
+        if kind == "single":
+            spec = CoreSpec(core_id=f"auto-single-{fid}", units=[fid])
+            yield _AutoCandidate(spec, frag, raw.GetNumAtoms())
+            continue
+        # Independent identical copies need only one representative per
+        # attachment orbit, unless the caller explicitly requests every join.
+        seen_classes = set()
+        orders = [chem.coupling_order(raw.GetAtomWithIdx(site.atom_idx), cfg.allow_unsaturated_2h_as_1h)
+                  for site in frag.sites]
+        for i, j in combinations_with_replacement(range(len(frag.sites)), 2):
+            if not orders[i] or join_bond_type not in (0, orders[i]) or orders[j] != orders[i]:
+                continue
+            key = tuple(sorted((frag.sites[i].symmetry_rank, frag.sites[j].symmetry_rank)))
+            if dedupe_cores and key in seen_classes:
+                continue
+            seen_classes.add(key)
+            spec = CoreSpec(core_id=f"auto-double-{fid}-{i}-{j}", units=[fid, fid],
+                            joins=[(i, j)], join_bond_type=join_bond_type)
+            yield _AutoCandidate(spec, frag, raw.GetNumAtoms())
+
+
+def _build_auto(candidate, *, cfg):
+    library = FragmentLibrary([candidate.fragment])
+    seed = provenance.build_core(candidate.spec, library, cfg, defer_open_sites=True)
+    return replace(candidate, seed=seed)
+
+
+def _auto_assignments(built, preparation, dedupe_cores):
+    # Keep the first representative globally, before any optimization is submitted.
+    structures = set()
+    for candidate in built:
+        seed = candidate.seed
+        if not seed.ok:
+            # Keep build failures in sequence with optimization/site failures.
+            yield candidate
+            continue
+        if dedupe_cores:
+            identity = seed.inchi_key or seed.smiles
+            if preparation and preparation.reset:
+                identity = chem.mol_properties(stereo.clear_alkene_assignments(seed.mol))["smiles"]
+            if identity in structures:
+                continue
+            structures.add(identity)
+        if preparation is None:
+            yield candidate
+            continue
+        for spec, variant in preparation.assignments(candidate.spec, seed):
+            yield replace(candidate, spec=spec, seed=replace(seed, mol=variant.mol),
+                          recipe=variant.recipe, truncated=variant.truncated)
+
+
+def _finish_auto(candidate, *, options, cfg, open_bond_type, opposite_units, all_sites, dedupe_site_pairs):
+    """Optimize and rank sites of a single assignment, without shared mutable state."""
+    spec, seed = candidate.spec, candidate.seed
+    if not seed.ok:
+        return [], {}, [{"core_id": spec.core_id, "stage": "build", "error": seed.error}]
+    stats, skipped = {}, []
+    local = CorePreparation(options, stats, skipped) if options is not None else None
+    if local:
+        variant = stereo.Variant(seed.mol, candidate.recipe, candidate.truncated)
+        seed = local.prepare(spec, seed, variant, FragmentLibrary([candidate.fragment]))
+        if seed is None:
+            return [], stats, skipped
+    pairs = _auto_open_pairs(spec, seed, cfg, candidate.unit_size, open_bond_type, opposite_units, all_sites,
+                             dedupe_site_pairs=dedupe_site_pairs, preparation=local)
+    if not pairs:
+        skipped.append({"core_id": spec.core_id, "stage": "open_sites", "error": "没有合格的对称开放位点对"})
+    elif not all_sites:
+        pairs = [max(pairs, key=lambda x: x[0])]
+    return pairs, stats, skipped
+
+
 def find_auto_symmetric_cores(
     library: FragmentLibrary,
     *,
@@ -1158,71 +1268,36 @@ def find_auto_symmetric_cores(
         raise ValueError("auto_core.open_bond_type 只支持 0/1/2")
     cfg = splice or SpliceConfig()
     cores = []
-    for kind in dict.fromkeys(types):
-        ranked = []
-        structures = set()
-        for frag in library:
-            if len(frag.sites) < 2:
-                continue
-            fid = frag.fragment_id
-            raw = chem.load_molblock(frag.molblock)
-            if kind == "single":
-                bases = [CoreSpec(core_id=f"auto-single-{fid}", units=[fid])]
-            else:
-                # Independent identical copies need only one representative per
-                # attachment orbit, unless the caller explicitly requests every join.
-                bases = []
-                seen_classes = set()
-                for i, j in combinations_with_replacement(range(len(frag.sites)), 2):
-                    a, b = frag.sites[i], frag.sites[j]
-                    order = chem.coupling_order(raw.GetAtomWithIdx(a.atom_idx), cfg.allow_unsaturated_2h_as_1h)
-                    if not order or join_bond_type not in (0, order):
-                        continue
-                    if chem.coupling_order(raw.GetAtomWithIdx(b.atom_idx), cfg.allow_unsaturated_2h_as_1h) != order:
-                        continue
-                    key = tuple(sorted((a.symmetry_rank, b.symmetry_rank)))
-                    if dedupe_cores and key in seen_classes:
-                        continue
-                    seen_classes.add(key)
-                    bases.append(CoreSpec(
-                        core_id=f"auto-double-{fid}-{i}-{j}", units=[fid, fid],
-                        joins=[(i, j)], join_bond_type=join_bond_type,
-                    ))
-            per_fragment = []
-            for base in bases:
-                seed = provenance.build_core(base, library, cfg, defer_open_sites=True)
-                if not seed.ok:
-                    if preparation:
-                        preparation.skipped.append({"core_id": base.core_id, "stage": "build", "error": seed.error})
-                    continue
-                identity = seed.inchi_key or seed.smiles
-                if dedupe_cores and preparation and preparation.reset:
-                    identity = chem.mol_properties(stereo.clear_alkene_assignments(seed.mol))["smiles"]
-                if dedupe_cores and identity in structures:
-                    continue
-                structures.add(identity)
-                variants = preparation.variants(base, seed, library) if preparation else [(base, seed)]
-                for spec, prepared in variants:
-                    pairs = _auto_open_pairs(
-                        spec, prepared, cfg, raw.GetNumAtoms(), open_bond_type, opposite_units, all_sites,
-                        dedupe_site_pairs=dedupe_site_pairs, preparation=preparation,
-                    )
-                    if pairs:
-                        per_fragment.extend(pairs if all_sites else [max(pairs, key=lambda x: x[0])])
-                    elif preparation:
-                        preparation.skipped.append({"core_id": spec.core_id, "stage": "open_sites",
-                                                    "error": "没有合格的对称开放位点对"})
-            if not dedupe_cores and not all_sites and per_fragment and not preparation:
-                per_fragment = [max(per_fragment, key=lambda x: x[0])]
-            ranked.extend(per_fragment)
-        ordered = _order_core_candidates(ranked, pick_mode, pick_seed)
-        if preparation:
-            preparation.stats["site_pairs"] += len(ordered)
-            preparation.stats["selected"] += len(ordered[:max_per_type])
-        for _, core, seed in ordered[:max_per_type]:
-            cores.append(core)
+    workers = preparation.workers if preparation else 1
+    build = partial(_build_auto, cfg=cfg)
+    finish = partial(_finish_auto, options=preparation.options if preparation else None, cfg=cfg,
+                     open_bond_type=open_bond_type, opposite_units=opposite_units, all_sites=all_sites,
+                     dedupe_site_pairs=dedupe_site_pairs)
+    # Both stages use one pool. It closes before the independent assembly runs.
+    with (ProcessPoolExecutor(max_workers=workers, initializer=_init_core_worker)
+          if workers > 1 else nullcontext()) as pool:
+        for kind in dict.fromkeys(types):
+            bases = _auto_bases(library, kind, cfg, join_bond_type, dedupe_cores)
+            built = _ordered_core_map(pool, workers, build, bases)
+            assignments = _auto_assignments(built, preparation, dedupe_cores)
+            ranked = []
+            for pairs, stats, skipped in _ordered_core_map(pool, workers, finish, assignments):
+                if preparation:
+                    preparation.merge(stats, skipped)
+                ranked.extend(pairs)
+            if not dedupe_cores and not all_sites and not preparation:
+                per_fragment = defaultdict(list)
+                for item in ranked:
+                    per_fragment[item[1].units[0]].append(item)
+                ranked = [max(group, key=lambda x: x[0]) for group in per_fragment.values()]
+            ordered = _order_core_candidates(ranked, pick_mode, pick_seed)
             if preparation:
-                preparation.seeds[core.core_id] = with_open_sites(seed, core)
+                preparation.stats["site_pairs"] += len(ordered)
+                preparation.stats["selected"] += len(ordered[:max_per_type])
+            for _, core, seed in ordered[:max_per_type]:
+                cores.append(core)
+                if preparation:
+                    preparation.seeds[core.core_id] = with_open_sites(seed, core)
     return cores
 
 

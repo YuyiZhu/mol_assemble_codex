@@ -1,5 +1,8 @@
 """The same selected E/Z geometry must reach every run and survive provenance replay."""
 import json
+import os
+import pickle
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -208,6 +211,87 @@ def test_core_cap_and_independent_switches(tmp_path, xtb):
     assert not report.core_preparation["stereo_truncated"]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Uses an executable Python script as xTB")
+def test_one_core_runs_both_isomers_concurrently(tmp_path, monkeypatch):
+    # Neither xTB call can succeed until a distinct worker starts the other isomer.
+    exe = tmp_path / "fake_xtb"
+    exe.write_text(f"""#!{sys.executable}
+import os, pathlib, shutil, sys, time
+if '--version' in sys.argv:
+    print('xtb version 6.7.1')
+    sys.exit(0)
+root = pathlib.Path(__file__).parent
+assert os.environ['OMP_NUM_THREADS'] == '1'
+(root / ('started-' + str(os.getppid()))).touch()
+deadline = time.monotonic() + 10
+while len(list(root.glob('started-*'))) < 2:
+    if time.monotonic() > deadline:
+        sys.exit('Missing concurrent worker')
+    time.sleep(0.02)
+shutil.copyfile('input.xyz', 'xtbopt.xyz')
+print('GEOMETRY OPTIMIZATION CONVERGED')
+""")
+    exe.chmod(0o755)
+    monkeypatch.setenv("OMP_NUM_THREADS", "3")
+    cfg = config(tmp_path)
+    cfg["auto_core"]["workers"] = 2
+    cfg["auto_core"]["xtb_filter"]["xtb_bin"] = str(exe)
+    report = run(tmp_path, cfg)
+    assert report.ok, (report.error, report.skipped_runs)
+    assert len(list(tmp_path.glob("started-*"))) == 2
+    assert os.environ["OMP_NUM_THREADS"] == "3"
+    stats = report.core_preparation
+    assert stats["workers"] == 2 and stats["structures"] == 1
+    assert stats["optimizations"] == {"xtb_opt": 2}
+    assert stats["variants"] == stats["accepted"] == 2 and stats["selected"] == 6
+    assert {s["core"]["ez"][0]["label"] for s in report.run_summaries} == {"E", "Z"}
+
+
+@pytest.mark.parametrize("workers,mode", [(2, "best"), (0, "random")])
+def test_parallel_core_selection_matches_serial(tmp_path, workers, mode):
+    cfg = config(tmp_path, "C1COCO1")
+    cfg["auto_core"].pop("xtb_filter")
+    cfg["auto_core"].update(prefer_c2=True, pick_mode=mode, pick_seed=123, max_per_type=4)
+    cfg["parallel_runs"] = 2
+    serial = run(tmp_path, cfg)
+    cfg["auto_core"]["workers"] = workers
+    parallel = run(tmp_path, cfg)
+    assert serial.ok and parallel.ok, (serial.error, parallel.error)
+    assert serial.core_preparation["workers"] == 1
+    expected = workers or min(8, os.cpu_count() or 1)
+    assert parallel.core_preparation == dict(serial.core_preparation, workers=expected, requested_workers=workers)
+    assert serial.skipped_runs == parallel.skipped_runs
+    assert serial.auto_cores == parallel.auto_cores
+    assert [r["core"] for r in serial.run_summaries] == [r["core"] for r in parallel.run_summaries]
+    assert serial.products and [p.inchi_key for p in serial.products] == [p.inchi_key for p in parallel.products]
+    with Database(cfg["prod_db"], create=False) as db:
+        for first, second in zip(serial.run_ids, parallel.run_ids):
+            a, = db.iter_products(run_id=first, kind="core")
+            b, = db.iter_products(run_id=second, kind="core")
+            assert (a.molblock, a.seed_json) == (b.molblock, b.seed_json)
+
+
+def test_core_transport_preserves_coordinates_and_properties(mol_from_smiles):
+    seed = provenance.CoreBuildResult(ok=True, mol=mol_from_smiles("F/C=C/F"))
+    seed.mol.GetAtomWithIdx(0).SetProp("marker", "left")
+    restored = pickle.loads(pickle.dumps(seed))
+    np.testing.assert_array_equal(seed.mol.GetConformer().GetPositions(), restored.mol.GetConformer().GetPositions())
+    assert restored.mol.GetAtomWithIdx(0).GetProp("marker") == "left"
+    assert Chem.MolToSmiles(seed.mol) == Chem.MolToSmiles(restored.mol)
+
+
+def test_core_rejections_stay_in_enumeration_order(tmp_path):
+    cfg = config(tmp_path)
+    cfg["auto_core"].pop("xtb_filter")
+    cfg["auto_core"]["initial_clash_scale"] = 1.0
+    serial = run(tmp_path, cfg)
+    cfg["auto_core"]["workers"] = 2
+    parallel = run(tmp_path, cfg)
+    assert not serial.ok and not parallel.ok
+    assert serial.skipped_runs == parallel.skipped_runs
+    assert serial.core_preparation["rejected"] == parallel.core_preparation["rejected"] == 2
+
+
 def test_clash_before_xtb(tmp_path, xtb):
     cfg = config(tmp_path)
     cfg["auto_core"]["initial_clash_scale"] = 1.0
@@ -291,6 +375,7 @@ def test_ranking_uses_optimized_geometry(tmp_path, xtb, monkeypatch):
 
 
 @pytest.mark.parametrize("field, value", [
+    ("workers", -1), ("workers", True), ("workers", 1.5), ("workers", None), ("workers", "2"),
     ("dedupe_site_pairs", 1), ("prefer_c2", "no"), ("include_h_contacts", 0),
     ("max_severe_clashes", -1), ("max_severe_clashes", True), ("splice", {"bond_type": 2}),
     ("splice", {"torsion_samples": -2}), ("symmetric", True),

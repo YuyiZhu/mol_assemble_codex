@@ -36,7 +36,7 @@ tr:hover td{background:#f2f7fa!important}
 @media print{header{padding:0}.bar,nav{display:none}.container{display:block;padding:0}.group table,table{min-width:0!important;table-layout:fixed;font-size:9pt}.scroll,pre{overflow:visible}pre code{color:var(--ink);white-space:pre-wrap}th,td{padding:5px}tr{break-inside:avoid}h2{break-after:avoid}html{font-size:10pt}}
 </style></head>
 <body>
-<header><span>MOLASSEMBLY　/　v0.3</span><h1>MolAssembly 0.3 控制文件参数手册</h1></header><div class="bar"><div class="controls"><input type="search" aria-label="搜索参数" placeholder="搜索完整路径、参数名或说明，如 open_sites、双键、评分"><button type="button">清空</button><output aria-live="polite">169 / 169 行</output></div></div><div class="container"><nav aria-label="章节目录"><div id="quick"><a href="#guide">使用方法</a>　<a href="#cores">核心和开放位点</a></div><ol>
+<header><span>MOLASSEMBLY　/　v0.3</span><h1>MolAssembly 0.3 控制文件参数手册</h1></header><div class="bar"><div class="controls"><input type="search" aria-label="搜索参数" placeholder="搜索完整路径、参数名或说明，如 open_sites、双键、评分"><button type="button">清空</button><output aria-live="polite">170 / 170 行</output></div></div><div class="container"><nav aria-label="章节目录"><div id="quick"><a href="#guide">使用方法</a>　<a href="#cores">核心和开放位点</a></div><ol>
 <li><a href="#p1">顶层与文件路径</a></li>
 <li><a href="#p2">片段导入与位点识别</a></li>
 <li><a href="#p3">自动选择核心</a></li>
@@ -412,6 +412,13 @@ tr:hover td{background:#f2f7fa!important}
 </tr>
 </thead>
 <tbody>
+<tr data-fields="auto_core.workers">
+<td data-field="workers" tabindex="0" title="auto_core.workers"><code>workers</code></td>
+<td>非负整数</td>
+<td><code>1</code></td>
+<td><code>2</code></td>
+<td>自动核心阶段的进程数。省略或填 1 为串行。0 按 CPU 数自动选择，最多 8。大于 1 时并行拼接候选核心、优化各个构型并筛选开放位点。各阶段的并行数独立设置。</td>
+</tr>
 <tr data-fields="auto_core.types">
 <td data-field="types" tabindex="0" title="auto_core.types"><code>types</code></td>
 <td>字符串或非空数组</td>
@@ -1752,7 +1759,7 @@ function update(){
  }
  for(const id of ['guide','notes','quick'])document.getElementById(id).hidden=!!words.length;
  document.getElementById('empty').hidden=n>0;
- count.textContent=n+' / 169 行';
+ count.textContent=n+' / 170 行';
 }
 function onChange(){update();if(window.scrollY>120)window.scrollTo(0,document.querySelector('header').offsetHeight)}
 function clearSearch(){box.value='';onChange();box.focus()}

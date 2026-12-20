@@ -38,7 +38,7 @@ def main() -> int:
             print(f"  row {row['row']} failed: {row['error']}", file=sys.stderr)
     if report.core_preparation:
         stats = report.core_preparation
-        print(f"core preparation: structures={stats['structures']} variants={stats['variants']} "
+        print(f"core preparation: workers={stats['workers']} structures={stats['structures']} variants={stats['variants']} "
               f"accepted={stats['accepted']} rejected={stats['rejected']} "
               f"stereo_truncated={stats['stereo_truncated']} selected={stats['selected']}")
         print(f"open site pairs: raw={stats['raw_site_pairs']} "

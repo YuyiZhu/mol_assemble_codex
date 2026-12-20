@@ -29,6 +29,7 @@ uv sync --frozen --no-install-project
 
 | 设置 | 含义 |
 |---|---|
+| `auto_core.workers = 2` | 最多用 2 个进程构建核心、优化各个 E/Z 构型并筛选开放位点。省略时串行，填 0 自动选择，自动模式最多 8 个进程 |
 | `auto_core.types = ["double"]` | 只选择双片段核心 |
 | `auto_core.join_bond_type = 2` | 两个核心单元之间建双键 |
 | `auto_core.open_bond_type = 2` 和 `opposite_units = true` | 在两半核心上分别开放一个能成双键的位点 |

@@ -308,7 +308,7 @@ class ControlFileRunner:
         if isinstance(auto, dict):
             if "symmetric" in auto:
                 raise ControlFileError("请删除 auto_core.symmetric，对称拓展只在 assembly.symmetric 设置")
-            check(auto, {"types", "max_per_type", "pick_mode", "all_sites", "pick_seed", "splice",
+            check(auto, {"types", "max_per_type", "pick_mode", "all_sites", "pick_seed", "splice", "workers",
                          "include_h_contacts", "max_severe_clashes", "prefer_c2",
                          "enumerate_ez", "max_stereoisomers", "preserve_assigned_stereo", "initial_clash_scale",
                          "join_bond_type", "double_bond_only", "dedupe_cores", "open_bond_type", "opposite_units",
@@ -316,6 +316,9 @@ class ControlFileRunner:
             boolean_fields(auto, ("all_sites", "prefer_c2", "include_h_contacts", "double_bond_only", "dedupe_cores",
                                   "dedupe_site_pairs", "opposite_units", "enumerate_ez",
                                   "preserve_assigned_stereo"), "auto_core")
+            workers = auto.get("workers", 1)
+            if type(workers) is not int or workers < 0:
+                raise ControlFileError("auto_core.workers 必须是非负整数")
             limit = auto.get("max_stereoisomers", 32)
             if type(limit) is not int or limit < 1:
                 raise ControlFileError("auto_core.max_stereoisomers 必须是正整数")

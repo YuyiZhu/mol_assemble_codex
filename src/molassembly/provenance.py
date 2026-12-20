@@ -74,6 +74,20 @@ class CoreBuildResult:
     explicit_junctions: list[list[int]] = field(default_factory=list)
     error: str = ""
 
+    def __getstate__(self):
+        # RDKit's default pickle rounds coordinates to float32. Core ranking
+        # and geometry checks must see the same coordinates across processes.
+        state = vars(self).copy()
+        if self.mol is not None:
+            props = Chem.PropertyPickleOptions
+            state["mol"] = self.mol.ToBinary(props.AllProps | props.CoordsAsDouble)
+        return state
+
+    def __setstate__(self, state):
+        if isinstance(state.get("mol"), bytes):
+            state["mol"] = Chem.Mol(state["mol"])
+        self.__dict__.update(state)
+
 
 def _sources_for_fragment(fragment_id: str, n_atoms: int) -> list[AtomSource]:
     return [AtomSource(fragment_id, i) for i in range(int(n_atoms))]

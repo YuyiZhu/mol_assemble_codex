@@ -69,6 +69,7 @@ flowchart TD
 
 | 步骤 | 对应参数 | 作用与判断 |
 |---|---|---|
+| 调度核心任务 | `auto_core.workers` | 默认 1，串行。0 自动选择，最多 8 个进程。并行拼接后按顺序去重，逐个构型并行优化和选点，再按枚举顺序汇总。核心进程池在步骤 05 前关闭。 |
 | 选核心单元 | `auto_core.types` | `["double"]` 用同一片段的两个副本，`["single"]` 用一份。双单元只尝试两端成键能力匹配的组合。 |
 | 指定内部键 | `auto_core.join_bond_type`、`double_bond_only`、`auto_core.splice.sanitize` | `2` 指定 B=B，`1` 指定单键，`0` 按核心两端有效氢数自动判断。旧开关置 true 也指定双键。开启 sanitize 做化学合法性检查。 |
 | 核心起始几何 | `auto_core.splice` 内的 `target_bond_length`、`torsion_samples`、`sample_select`、`aromatic_planarity_weight`、`allow_unsaturated_2h_as_1h` | 控制核心键长、单键采样、取向选择、平面惩罚与有效氢规则。与接臂阶段同名字段独立。 |
@@ -176,12 +177,12 @@ flowchart TD
 
 ## 每阶段涉及多少项参数
 
-按[参数手册](../controls/parameters.md)的字段组统计，共 16 组、169 个说明条目。相同规则用于多个阶段时只列一次。展开不同父级下的同名字段后，[路径表](../controls/parameters.csv)共有 259 条完整路径。以下为可用项数，包含可选项、对象入口和兼容旧名，无须全部填写。
+按[参数手册](../controls/parameters.md)的字段组统计，共 16 组、170 个说明条目。相同规则用于多个阶段时只列一次。展开不同父级下的同名字段后，[路径表](../controls/parameters.csv)共有 260 条完整路径。以下为可用项数，包含可选项、对象入口和兼容旧名，无须全部填写。
 
 | 首次涉及的步骤 | 手册分组及项数 | 小计 |
 |---|---|---:|
 | 01–03 文件、片段与选库 | 顶层 16、导入 19 | 35 |
-| 04 自动或手动核心 | 自动核心 21、手动核心 10、显式边 5 | 36 |
+| 04 自动或手动核心 | 自动核心 22、手动核心 10、显式边 5 | 37 |
 | 04、06、07 各自的几何设置 | 拼接 7、力场过滤 4、xTB 过滤 6 | 17 |
 | 05–06 双臂运行与搜索 | 组装 18、按臂指定规则 3、单层规则 7 | 28 |
 | 07–08 终产物处理 | 终产物 13、结构评估 28、评分权重 4 | 45 |
@@ -208,6 +209,7 @@ flowchart TD
 
 查看 `summary.json` 可定位数量变化。
 
+- `core_preparation.requested_workers` 记录配置值，`core_preparation.workers` 记录核心阶段的进程数上限。
 - `core_preparation.structures → variants → accepted` 依次为进入枚举的核心数、不同构型数、通过核心筛选的构型数。
 - `raw_site_pairs` 减去 `equivalent_site_pairs_removed` 得到代表数。`site_pairs` 已经过 `all_sites` 的选择，`selected` 再计入 `max_per_type` 限量。这四项也位于 `core_preparation`。
 - `runs[].core.ez` 给出核心的实际构型标签。`skipped_runs` 记录未入选的异常和失败原因。检查 `core_preparation.stereo_truncated`、`runs[].stats.stereo_truncated` 和 `conformer_truncated` 判断枚举或构象是否被截断。

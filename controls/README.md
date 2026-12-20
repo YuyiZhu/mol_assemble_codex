@@ -76,6 +76,21 @@ uv sync --frozen --no-install-project
 - `clean` 默认 `false`。`true` 会清除本次写入的已有产物库、WAL 和 SHM。建议使用新的输出目录。`parallel_runs` 默认 1，可并行不同核心或层数。`assembly.n_workers` 控制单次运行的工作进程或线程。
 - 运行默认自动生成编号。仅有一个核心和一种层数时才能指定固定 `run_id`。已存在的运行编号不能复用。
 
+## 各阶段的并行设置
+
+| 参数 | 并行的任务 | 省略时 |
+|---|---|---|
+| `ingest.workers` | 导入片段并准备三维结构 | 8 个进程 |
+| `auto_core.workers` | 拼接候选核心，分别优化各个构型并筛选开放位点 | 1，串行 |
+| 顶层 `parallel_runs` | 对入选的核心、位点对与层数组合分别运行拓展 | 1，串行 |
+| `assembly.n_workers` | 单次拓展中的候选任务 | 0，自动选择 |
+
+只想并行准备核心，在现有 `auto_core` 内加入 `"workers": 4` 即可。填 0 时按 CPU 数自动选择，最多 8 个进程。填 1 或省略时在主进程执行。较小的任务可能串行更快。
+
+主进程按枚举顺序对拼接结果去重，再将同一核心的 E、Z 分给不同任务。每个构型独立做碰撞检查、已启用的优化和开放位点筛选。主进程按原顺序汇总后排序、限量。核心进程池在分子拓展前关闭。并行时每个核心任务启动的 xTB 使用单线程环境，避免多份 xTB 同时占满全部 CPU。串行模式沿用当前环境。
+
+运行后查看 `summary.json` 的 `core_preparation.requested_workers` 和 `core_preparation.workers`，分别表示配置值和解析后的并行上限。实际同时运行的任务数还取决于候选数量。
+
 ## 核心和键级
 
 在 `auto_core` 和 `manual_core` 中选一种。`double` 表示**两个片段**。另用数值 `2` 表示**双键**。
@@ -83,6 +98,7 @@ uv sync --frozen --no-install-project
 ```json
 {
   "auto_core": {
+    "workers": 2,
     "types": ["double"],
     "join_bond_type": 2,
     "open_bond_type": 2,

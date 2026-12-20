@@ -14,6 +14,7 @@
     "strict": true
   },
   "auto_core": {
+    "workers": 2,
     "types": ["double"],
     "join_bond_type": 2,
     "open_bond_type": 2,
