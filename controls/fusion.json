@@ -11,30 +11,21 @@
     "workers": 2,
     "strict": true
   },
+  "manual_core": {
+    "units": ["hub", "hub"],
+    "edges": [
+      {
+        "kind": "fuse",
+        "a": [0, 0, 1],
+        "b": [1, 0, 1]
+      }
+    ]
+  },
   "assembly": {
     "layers": 0,
-    "core": {
-      "units": [
-        "hub",
-        "hub"
-      ],
-      "edges": [
-        {
-          "kind": "fuse",
-          "a": [
-            0,
-            0,
-            1
-          ],
-          "b": [
-            1,
-            0,
-            1
-          ]
-        }
-      ]
-    },
-    "n_workers": 2,
+    "n_workers": 2
+  },
+  "final": {
     "dedupe_against_db": false
   },
   "output": {

@@ -11,28 +11,17 @@
     "workers": 2,
     "strict": true
   },
+  "manual_core": {
+    "units": ["hub"],
+    "open_sites": [0, 3]
+  },
   "assembly": {
     "layers": 2,
     "symmetric": false,
-    "core": {
-      "units": [
-        "hub"
-      ],
-      "open_sites": [
-        0,
-        3
-      ]
-    },
     "roles": {
-      "D": [
-        "donor"
-      ],
-      "pi": [
-        "pi"
-      ],
-      "A": [
-        "acceptor"
-      ]
+      "D": ["donor"],
+      "pi": ["pi"],
+      "A": ["acceptor"]
     },
     "layer_rules": {
       "L": [
@@ -56,12 +45,14 @@
         }
       ]
     },
+    "n_workers": 2
+  },
+  "final": {
     "assess": {
       "min_pi_fraction": 0.75
     },
-    "max_products": 30,
-    "n_workers": 2,
-    "dedupe_against_db": false
+    "dedupe_against_db": false,
+    "max_products": 30
   },
   "output": {
     "merge_runs": true,

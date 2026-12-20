@@ -139,6 +139,22 @@ def test_cap_after_assessment_and_conformer_selection():
 
 
 @pytest.mark.parametrize("symmetric", [False, True])
+def test_arm_filter_does_not_refine_or_filter_final_isomers(symmetric):
+    lib = example()
+    cfg = config(symmetric=symmetric)
+    cfg.core.units = ["e"]
+    cfg.ff_filter.enabled = True
+    cfg.ff_filter.max_iters = 1500
+    cfg.ff_filter.max_dihedral_deg = 90
+    with Database(":memory:") as db:
+        result = run_assembly(db, lib, cfg)
+        assert result.ok and len(result.final_product_ids) == 2
+        assert not result.stats.get("stereo_refined")
+        assert all("final_filters" not in db.get_product(pid).assessment.details
+                   for pid in result.final_product_ids)
+
+
+@pytest.mark.parametrize("symmetric", [False, True])
 def test_stereo_filter_reoptimizes_and_rechecks(symmetric):
     lib = example()
     cfg = config(symmetric=symmetric)
@@ -146,6 +162,9 @@ def test_stereo_filter_reoptimizes_and_rechecks(symmetric):
     cfg.ff_filter.enabled = True
     cfg.ff_filter.max_iters = 1500
     cfg.ff_filter.max_dihedral_deg = 90
+    cfg.final_ez_ff.enabled = True
+    cfg.final_ez_ff.max_iters = 1500
+    cfg.final_arm_max_dihedral_deg = 90
     with Database(":memory:") as db:
         result = run_assembly(db, lib, cfg)
         assert result.ok, result.error

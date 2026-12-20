@@ -155,7 +155,8 @@ def audit(control):
     require(output.get("merge_runs") and output.get("unique_structures"), "需要合并、去重导出")
     assembly = cfg["assembly"]
     require(assembly.get("symmetric") and assembly["layers"] == 1, "仅适用一层对称组合")
-    tolerance = assembly.get("c2_3d_tolerance", 0.5) if assembly.get("verify_3d_c2") else None
+    final = cfg.get("final", assembly)  # older control files stored these two options in assembly
+    tolerance = final.get("c2_3d_tolerance", 0.5) if final.get("verify_3d_c2") else None
     with Path(output["csv"]).expanduser().open(encoding="utf-8-sig", newline="") as handle:
         rows = list(csv.DictReader(handle))
     require(rows and len(rows) == len({r["inchi_key"] for r in rows}), "CSV 为空或有重复结构")

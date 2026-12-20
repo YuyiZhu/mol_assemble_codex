@@ -199,10 +199,14 @@ class AssemblyConfig:
     splice: SpliceConfig = field(default_factory=SpliceConfig)
     xtb_filter: XtbFilterConfig = field(default_factory=XtbFilterConfig)
     ff_filter: FfFilterConfig = field(default_factory=FfFilterConfig)
-    # auto_core 专用的 core join 过滤器；run_assembly 用它过滤 core，
-    # xtb_filter/ff_filter 只用于后续层 splice。
+    # 每个阶段独立构造默认值，控制文件入口负责将各段映射到运行快照。
+    core_splice: SpliceConfig = field(default_factory=SpliceConfig)
     core_xtb_filter: XtbFilterConfig = field(default_factory=XtbFilterConfig)
     core_ff_filter: FfFilterConfig = field(default_factory=FfFilterConfig)
+    final_ez_xtb: XtbFilterConfig = field(default_factory=XtbFilterConfig)
+    final_ez_ff: FfFilterConfig = field(default_factory=FfFilterConfig)
+    final_core_max_dihedral_deg: float | None = None
+    final_arm_max_dihedral_deg: float | None = None
 
 
 # --------------------------------------------------------------------------- #
@@ -335,10 +339,15 @@ def assembly_config_from_dict(data: dict[str, Any]) -> AssemblyConfig:
     cfg.core = core_spec_from_dict(data.get("core"))
     cfg.assess = assess_config_from_dict(data.get("assess"))
     cfg.splice = splice_config_from_dict(data.get("splice"))
+    cfg.core_splice = splice_config_from_dict(data.get("core_splice"))
     cfg.xtb_filter = xtb_filter_config_from_dict(data.get("xtb_filter"))
     cfg.ff_filter = ff_filter_config_from_dict(data.get("ff_filter"))
     cfg.core_xtb_filter = xtb_filter_config_from_dict(data.get("core_xtb_filter"))
     cfg.core_ff_filter = ff_filter_config_from_dict(data.get("core_ff_filter"))
+    cfg.final_ez_ff = ff_filter_config_from_dict(data.get("final_ez_ff"))
+    cfg.final_ez_xtb = xtb_filter_config_from_dict(data.get("final_ez_xtb"))
+    cfg.final_core_max_dihedral_deg = data.get("final_core_max_dihedral_deg")
+    cfg.final_arm_max_dihedral_deg = data.get("final_arm_max_dihedral_deg")
     if cfg.fragment_ids is not None:
         cfg.fragment_ids = [str(x) for x in cfg.fragment_ids]
     return cfg

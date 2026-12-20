@@ -28,8 +28,9 @@ def config(tmp_path, ring="C1COCCO1"):
         },
         "assembly": {
             "symmetric": True, "layers": 1, "fragment_ids": ["cap"], "splice": {"bond_type": 2},
-            "enumerate_ez": True, "dedupe_against_db": False, "n_workers": 1,
+            "n_workers": 1,
         },
+        "final": {"enumerate_ez": True, "dedupe_against_db": False},
     }
 
 
@@ -61,7 +62,7 @@ def xtb(monkeypatch):
 def test_both_isomers_optimized_once_before_multiple_sites(tmp_path, xtb, symmetric, mode):
     cfg = config(tmp_path)
     cfg["assembly"]["symmetric"] = symmetric
-    cfg["assembly"]["splice"]["sample_select"] = mode
+    cfg["auto_core"]["splice"] = {"sample_select": mode}
     cfg["parallel_runs"] = 2 if symmetric else 1
     report = run(tmp_path, cfg)
     assert report.ok, report.error
@@ -89,7 +90,8 @@ def test_both_isomers_optimized_once_before_multiple_sites(tmp_path, xtb, symmet
 
 def test_site_pair_reduction_is_local_to_each_isomer(tmp_path, xtb):
     cfg = config(tmp_path, "C1COCO1")
-    cfg["assembly"].update(
+    cfg["auto_core"]["prefer_c2"] = True
+    cfg["final"].update(
         verify_3d_c2=True, assess={"relax": True, "relax_radius": 100, "relax_max_iters": 1200},
     )
     reduced = run(tmp_path, cfg)
@@ -115,7 +117,8 @@ def test_site_pair_reduction_is_local_to_each_isomer(tmp_path, xtb):
 def test_site_representative_prioritizes_core_c2_fit_without_cutoff(tmp_path):
     cfg = config(tmp_path, "C1CCCCC1")
     cfg["auto_core"].pop("xtb_filter")
-    cfg["assembly"].update(verify_3d_c2=True, c2_3d_tolerance=1e-9)
+    cfg["auto_core"]["prefer_c2"] = True
+    cfg["final"].update(verify_3d_c2=False)
     report = run(tmp_path, cfg)
     assert report.ok, report.error
     assert report.core_preparation["raw_site_pairs"] == 9
@@ -142,6 +145,29 @@ def test_site_representative_prioritizes_core_c2_fit_without_cutoff(tmp_path):
         assert _halfturn_rmsd(mol, {a}, {b}) == pytest.approx(best.pop(key), abs=1e-4)
 
 
+def test_arm_and_final_tuning_cannot_change_core_selection(tmp_path):
+    cfg = config(tmp_path, "C1CCCCC1")
+    cfg["auto_core"].pop("xtb_filter")
+    cfg["auto_core"].update(splice={"target_bond_length": 1.36}, prefer_c2=False)
+    first = run(tmp_path, cfg)
+    assert first.ok and len(first.run_ids) == 3
+    cfg["assembly"]["splice"].update(bond_type=1, target_bond_length=1.75, sample_select="energy")
+    cfg["final"].update(verify_3d_c2=True, assess={"max_severe_clashes": 99, "include_h_contacts": True})
+    second = run(tmp_path, cfg)
+    assert second.ok, second.error
+    assert not second.products  # first-layer bond order no longer matches the selected sites
+    assert first.auto_cores == second.auto_cores
+    assert first.core_preparation == second.core_preparation
+    assert second.core_preparation["max_severe_clashes"] == 0
+    assert second.core_preparation["include_h_contacts"] is False
+    with Database(cfg["prod_db"], create=False) as db:
+        for r1, r2 in zip(first.run_ids, second.run_ids):
+            c1, = db.iter_products(run_id=r1, kind="core")
+            c2, = db.iter_products(run_id=r2, kind="core")
+            assert c1.molblock == c2.molblock
+            assert json.loads(c2.seed_json)["splice"]["target_bond_length"] == 1.36
+
+
 def test_later_substitution_unlocks_ez(tmp_path, xtb):
     cfg = config(tmp_path, "C1CCCC1")
     cfg["auto_core"]["all_sites"] = False
@@ -158,7 +184,8 @@ def test_explicit_alkene_and_replay(tmp_path, preserve, expected):
     cfg = config(tmp_path, "F/C=C/F")
     cfg["fragments"] = ["ring"]
     cfg["auto_core"] = {"types": ["single"], "max_per_type": "all", "preserve_assigned_stereo": preserve}
-    cfg["assembly"] = {"layers": 0, "enumerate_ez": False}
+    cfg["assembly"] = {"layers": 0}
+    cfg["final"] = {"enumerate_ez": False}
     report = run(tmp_path, cfg)
     assert report.ok and len(report.products) == expected, report.error
     assert "F/C=C/F" in {p.smiles for p in report.products}
@@ -170,12 +197,12 @@ def test_explicit_alkene_and_replay(tmp_path, preserve, expected):
 def test_core_cap_and_independent_switches(tmp_path, xtb):
     cfg = config(tmp_path)
     cfg["auto_core"].update(max_stereoisomers=1, all_sites=False)
-    cfg["assembly"]["enumerate_ez"] = False
+    cfg["final"]["enumerate_ez"] = False
     report = run(tmp_path, cfg)
     assert report.ok and len(xtb) == 1 and len(report.products) == 1
     assert report.core_preparation["stereo_truncated"] and report.core_preparation["truncated_cores"]
     cfg["auto_core"]["enumerate_ez"] = False
-    cfg["assembly"]["enumerate_ez"] = True
+    cfg["final"]["enumerate_ez"] = True
     report = run(tmp_path, cfg)
     assert report.ok and len(xtb) == 2 and len(report.products) == 2
     assert not report.core_preparation["stereo_truncated"]
@@ -264,7 +291,9 @@ def test_ranking_uses_optimized_geometry(tmp_path, xtb, monkeypatch):
 
 
 @pytest.mark.parametrize("field, value", [
-    ("dedupe_site_pairs", 1),
+    ("dedupe_site_pairs", 1), ("prefer_c2", "no"), ("include_h_contacts", 0),
+    ("max_severe_clashes", -1), ("max_severe_clashes", True), ("splice", {"bond_type": 2}),
+    ("splice", {"torsion_samples": -2}), ("symmetric", True),
     ("max_stereoisomers", 0), ("max_stereoisomers", True), ("preserve_assigned_stereo", "true"),
     ("enumerate_ez", 1), ("initial_clash_scale", 0), ("initial_clash_scale", 1.5),
 ])

@@ -112,6 +112,60 @@ def test_only_current_input_and_rejected_outputs(tmp_path):
     assert fresh.ok and len(fresh.products) == 1
 
 
+def test_manual_core_settings_are_not_inherited_from_arms(tmp_path):
+    data = make_config(tmp_path)
+    arm = data["assembly"]
+    data["manual_core"] = arm.pop("core")
+    data["final"] = {"dedupe_against_db": arm.pop("dedupe_against_db"),
+                     "ez_xtb": {"enabled": True, "xtb_bin": "final-xtb"}}
+    arm.update(splice={"sample_select": "energy"}, ff_filter={"enabled": True})
+    job = runner(tmp_path, data)
+    job.validate()
+    cfg = job._make_config()
+    assert cfg.core_splice.sample_select == "geometry" and cfg.splice.sample_select == "energy"
+    assert not cfg.core_ff_filter.enabled and not cfg.core_xtb_filter.enabled
+    assert cfg.ff_filter.enabled and not cfg.xtb_filter.enabled
+    assert cfg.final_ez_xtb.xtb_bin == "final-xtb" and not cfg.final_ez_ff.enabled
+    data["manual_core"].update(xtb_filter={"enabled": True, "xtb_bin": "core-xtb"})
+    job = runner(tmp_path, data)
+    job.validate()
+    assert job._make_config().core_xtb_filter.xtb_bin == "core-xtb"
+
+
+@pytest.mark.parametrize("bad", [
+    {"ez_ff": {"enabled": True}, "ez_xtb": {"enabled": True}},
+    {"core_max_dihedral_deg": -1}, {"arm_max_dihedral_deg": True},
+    {"ez_ff": {"max_dihedral_deg": 30}}, {"splice": {}}, {"enumerate_ez": "true"},
+])
+def test_final_section_validation(tmp_path, bad):
+    data = make_config(tmp_path)
+    data["assembly"].pop("dedupe_against_db")
+    data["final"] = bad
+    with pytest.raises(ValueError):
+        runner(tmp_path, data).validate()
+
+
+def test_mixed_control_layouts_are_rejected_before_writing(tmp_path):
+    data = make_config(tmp_path)
+    data["final"] = {"verify_3d_c2": True}
+    with pytest.raises(ValueError, match="dedupe_against_db"):
+        runner(tmp_path, data).validate()
+    assert not Path(data["prod_db"]).exists()
+
+
+def test_extra_arm_ids_do_not_expand_automatic_core_pool(tmp_path):
+    data = make_config(tmp_path)
+    data["fragments"] = ["1"]
+    data["auto_core"] = {"types": ["single"], "all_sites": True, "max_per_type": "all"}
+    data["assembly"].pop("core")
+    data["assembly"]["fragment_ids"] = ["2"]
+    report = runner(tmp_path, data).run()
+    assert report.ok and report.products, report.error
+    assert report.imported_fragments == ["1", "2"]
+    assert len(report.auto_cores) == 3
+    assert all(r["core"]["units"] == ["1"] for r in report.run_summaries)
+
+
 def test_multiple_auto_runs_verify_before_merging(tmp_path):
     cfg = make_config(tmp_path)
     # Deliberately keep redundant paths to exercise export-time merging.
@@ -149,6 +203,7 @@ def test_full_double_export_and_independent_audit(tmp_path):
     cfg["fragments"] = ["bridge", "cap"]
     cfg["auto_core"] = demo["auto_core"]
     cfg["assembly"] = {**demo["assembly"], "n_workers": 1, "fragment_ids": ["cap"]}
+    cfg["final"] = demo["final"]
     engine = runner(tmp_path, cfg)
     report = engine.run()
     assert report.ok and len(report.products) == 1, report.error

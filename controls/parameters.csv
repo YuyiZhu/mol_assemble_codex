@@ -2,13 +2,15 @@
 01 顶层与文件路径,input_csv,路径,省略,"""examples/double_demo.csv""",UTF-8 CSV，支持 BOM，需有表头。省略时必须指定现有片段库。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
 01 顶层与文件路径,frag_db,路径,按输入推导,"""runs/double_demo/fragments.db""",片段 SQLite 库。提供 CSV 时可省略，默认在产物库同目录生成〈产物库去扩展名〉_fragments.db。CSV 模式下两个库必须不同。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
 01 顶层与文件路径,prod_db,路径,必填,"""runs/double_demo/products.db""",产物 SQLite 库，保存片段副本、组合路径、构象、运行配置及评分。必须给出该字段或旧名 db。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
-01 顶层与文件路径,fragments,字符串或 ID 数组,"""all""","""input""","""input"" 仅限本次 CSV，包括库中已存在的相同结构。""all"" 和 ""*"" 取整个来源库。也可写 [""bridge"",""cap""]。显式核心、全局候选和角色引用会追加导入，input 模式要求它们都在本次输入中。",同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
+01 顶层与文件路径,fragments,字符串或 ID 数组,"""all""","""input""","""input"" 仅限本次 CSV，包括库中已存在的相同结构。""all"" 和 ""*"" 取整个来源库。也可写 [""bridge"",""cap""]。显式 ID 列表限定自动核心范围。额外引用的手动核心、臂与角色会单独导入。input 模式要求所有 ID 都在本次 CSV 中。",同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
 01 顶层与文件路径,clean,布尔,false,false,true 会在导入成功后清除旧产物库及其 -wal、-shm 文件，不能用于与片段来源共用的库。保留历史用 false 并更换输出目录。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
 01 顶层与文件路径,parallel_runs,正整数,1,1,同时运行的核心与层数组合数。与每次组装内部的 n_workers 分开设置。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
-01 顶层与文件路径,run_id,字符串,"""""",自动生成,非空时优先于 assembly.run_id。只允许一个核心和一种层数，编号不可与库中旧记录重复。省略或空串自动生成。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
+01 顶层与文件路径,run_id,字符串,"""""",自动生成,只在顶层设置。只允许一个核心和一种层数，编号不可与库中旧记录重复。省略或空串自动生成。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
 01 顶层与文件路径,ingest,对象,{},见导入参数,CSV 片段导入参数。使用现有片段库且不再导入 CSV 时省略。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
-01 顶层与文件路径,auto_core,布尔或对象,false,启用，见自动核心,true 采用默认自动筛选。建议写非空对象。false、空对象或省略时需要 assembly.core.units。与非空的手动核心互斥。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
-01 顶层与文件路径,assembly,对象,{},见组装参数,组装方式、层数、核心、筛选与评分。自动核心模式可依赖默认值。手动模式在这里给出 core。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
+01 顶层与文件路径,auto_core,布尔或对象,false,启用，见自动核心,true 采用默认自动筛选。建议写非空对象。false、空对象或省略时需要 manual_core.units。与非空的手动核心互斥。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
+01 顶层与文件路径,manual_core,对象,省略,与自动核心互斥,按给定单元、连接和开放位点构建核心。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
+01 顶层与文件路径,assembly,对象,{},见组装参数,双臂的层数、片段、拼接、逐步优化及搜索预算。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
+01 顶层与文件路径,final,对象,{},见终产物,终产物 E/Z、几何复核、评分、入库和限量。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
 01 顶层与文件路径,output,对象,{},见输出参数,可选导出路径和跨运行合并设置。未设置文件路径时仍有 SQLite 结果。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
 01 顶层与文件路径,csv,路径,旧名,未使用,input_csv 的旧名。顶层 csv 指输入，output.csv 指输出。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
 01 顶层与文件路径,source_db,路径,旧名,未使用,frag_db 的旧名。新旧名称不能同时写。,同一参数的新旧名称不能同时出现。相对路径一律从执行命令的当前目录解析，支持 ~ 展开。输出路径不能与输入、控制文件、数据库或其他输出重名。
@@ -26,166 +28,179 @@
 02 片段导入与位点识别,ingest.workers,非负整数,8,2,导入并行进程数。0 由程序选择，最多 4。省略为 8，1 为串行。,控制文件在 ingest 下直接填写参数。此入口不接受 ingest.prep、ingest.dry_run、ingest.report_json 或 ingest.n_workers。
 02 片段导入与位点识别,ingest.site_elements,字符串数组或字符串,"[""C""]","[""C""]","识别位点的元素，如 [""C"",""N""] 或 ""C,N""。扩展识别范围不会解除普通拼接的碳位点限制。",控制文件在 ingest 下直接填写参数。此入口不接受 ingest.prep、ingest.dry_run、ingest.report_json 或 ingest.n_workers。
 02 片段导入与位点识别,ingest.include_methyl,布尔,false,false,是否将甲基收入片段位点表。普通拼接仍排除 CH₃ 和乙基 R–CH₂–CH₃ 中的 CH₂。,控制文件在 ingest 下直接填写参数。此入口不接受 ingest.prep、ingest.dry_run、ingest.report_json 或 ingest.n_workers。
-02 片段导入与位点识别,ingest.allow_unsaturated_2h_as_1h,布尔,true,true,true 把末端 =CH₂ 按 1 个有效氢识别，可形成单键。false 排除此类位点。建议和 assembly.splice 中同名项一致。,控制文件在 ingest 下直接填写参数。此入口不接受 ingest.prep、ingest.dry_run、ingest.report_json 或 ingest.n_workers。
+02 片段导入与位点识别,ingest.allow_unsaturated_2h_as_1h,布尔,true,true,true 把末端 =CH₂ 按 1 个有效氢识别，可形成单键。false 排除此类位点。此处只决定导入的位点表，各阶段只能在已有位点上筛选。,控制文件在 ingest 下直接填写参数。此入口不接受 ingest.prep、ingest.dry_run、ingest.report_json 或 ingest.n_workers。
 02 片段导入与位点识别,ingest.xtb_bin,字符串,"""xtb""","""xtb""",外部 xTB 的命令名或可执行文件路径。仅 auto 或 xtb 方法尝试使用。,控制文件在 ingest 下直接填写参数。此入口不接受 ingest.prep、ingest.dry_run、ingest.report_json 或 ingest.n_workers。
 02 片段导入与位点识别,ingest.xtb_gfn,字符串,"""2""","""2""","常用 ""0""、""1""、""2"" 或 ""ff""。最后一项选择 GFN-FF。导入默认 ""2""，拼接过滤默认 ""1""。程序也将 gfnff、gfn-ff、gnff 识别为 ff。",控制文件在 ingest 下直接填写参数。此入口不接受 ingest.prep、ingest.dry_run、ingest.report_json 或 ingest.n_workers。
 02 片段导入与位点识别,ingest.xtb_timeout_sec,数值，秒,900.0,900.0,每个片段的 xTB 优化超时，建议为正数。,控制文件在 ingest 下直接填写参数。此入口不接受 ingest.prep、ingest.dry_run、ingest.report_json 或 ingest.n_workers。
 02 片段导入与位点识别,ingest.xtb_extra_args,字符串数组,[],[],传给导入阶段 xTB 的额外命令行参数，每个参数单独一项。,控制文件在 ingest 下直接填写参数。此入口不接受 ingest.prep、ingest.dry_run、ingest.report_json 或 ingest.n_workers。
 02 片段导入与位点识别,ingest.require_xtb,布尔,false,false,在 auto 或 xtb 方法中，true 要求 xTB 可用且成功，否则该行失败。false 允许保留先前的力场或嵌入结果。,控制文件在 ingest 下直接填写参数。此入口不接受 ingest.prep、ingest.dry_run、ingest.report_json 或 ingest.n_workers。
 03 自动选择核心,auto_core.types,字符串或非空数组,"[""single"",""double""]","[""double""]","""single"" 取单片段。""double"" 取同一片段的两个副本。可同时列出两类。此项只指定核心单元数。","程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
-03 自动选择核心,auto_core.join_bond_type,整数,0,2,两个核心单元之间的键级。0 自动且受全局 assembly.splice.bond_type 约束。显式 1 或 2 分别限定单键、双键，构建核心时优先于全局设置。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
+03 自动选择核心,auto_core.join_bond_type,整数,0,2,两个核心单元之间的键级。0 仅按核心两端有效氢数判断。1 和 2 分别限定单键、双键。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
 03 自动选择核心,auto_core.double_bond_only,布尔,false,false,旧式开关。true 等效于把核心内部 join_bond_type 设为 2，不能与 1 同用。false 仍尊重显式的 2。此项不限制两臂。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
-03 自动选择核心,auto_core.open_bond_type,整数,0,2,只筛核心向外的两个开放位点。0 自动，1 单键，2 双键。非零时应与全局键级和第一层规则兼容。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
+03 自动选择核心,auto_core.open_bond_type,整数,0,2,只筛核心向外的两个开放位点。0 自动，1 单键，2 双键。只在核心阶段选点。接臂时需要能匹配第一层规则。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
 03 自动选择核心,auto_core.opposite_units,布尔,false,true,仅对 double 生效。true 要求左右两个开放位点分别来自两个不同单元。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
 03 自动选择核心,auto_core.all_sites,布尔,false,true,true 保留每个立体异构体经位点对去重后的全部候选。false 从中取三维距离最远的一对。仍受 max_per_type 限制。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
 03 自动选择核心,auto_core.dedupe_cores,布尔,true,true,拼接前合并等价的连接方式，拼接后合并相同核心结构。开放位点对的去重由 dedupe_site_pairs 单独控制。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
-03 自动选择核心,auto_core.dedupe_site_pairs,布尔,true,true,在同一核心的同一立体构型内，按同时标记两个位点的分子图去重。E 和 Z 分开处理。开启 assembly.verify_3d_c2 时优先选核心 C₂ 拟合 RMSD 最小者，再按间距从大到小、位点序号从小到大选代表。false 保留等价路径。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
-03 自动选择核心,auto_core.enumerate_ez,布尔,true,true,枚举自动核心中可区分、尚未指定的非环双键 E/Z。每个构型单独筛选，开放位点共用优化结果。终产物枚举由 assembly.enumerate_ez 单独控制。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
+03 自动选择核心,auto_core.dedupe_site_pairs,布尔,true,true,在同一核心的同一立体构型内，按同时标记两个位点的分子图去重。E 和 Z 分开处理。开启 prefer_c2 时优先选核心 C₂ 拟合 RMSD 最小者，再按间距从大到小、位点序号从小到大选代表。false 保留等价路径。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
+03 自动选择核心,auto_core.enumerate_ez,布尔,true,true,枚举自动核心中可区分、尚未指定的非环双键 E/Z。每个构型单独筛选，开放位点共用优化结果。终产物枚举由 final.enumerate_ez 单独控制。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
 03 自动选择核心,auto_core.max_stereoisomers,正整数,32,32,每个核心最多尝试的原始立体赋值数，在异构体去重和筛选前计数。发生截断时查看 core_preparation.truncated_cores。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
 03 自动选择核心,auto_core.preserve_assigned_stereo,布尔,true,true,保留输入片段已指定的 E/Z。设为 false 时重新枚举非环双键，保留手性中心。仅在 auto_core.enumerate_ez 开启时生效。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
-03 自动选择核心,auto_core.initial_clash_scale,数值,0.50,0.50,"范围 (0, 1]。初始非键距离小于范德华半径之和乘此值时计一次严重碰撞。是否包括氢与允许次数沿用 assembly.assess.include_h_contacts 和 max_severe_clashes。","程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
+03 自动选择核心,auto_core.initial_clash_scale,数值,0.50,0.50,"范围 (0, 1]。初始非键距离小于范德华半径之和乘此值时计一次严重碰撞。计数规则由当前段内的 include_h_contacts 与 max_severe_clashes 决定。","程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
+03 自动选择核心,auto_core.include_h_contacts,布尔,false,false,是否在核心初始严重碰撞检查中纳入氢。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
+03 自动选择核心,auto_core.max_severe_clashes,非负整数,0,0,核心初始严重碰撞的允许次数，超限则跳过该起始几何。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
+03 自动选择核心,auto_core.prefer_c2,布尔,false,true,在等价位点对中优先取核心半转 RMSD 较小的代表，不按阈值淘汰。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
+03 自动选择核心,auto_core.splice,对象,{},见拼接几何,仅控制核心拼接与取向。内部键级单列在 join_bond_type。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
 03 自动选择核心,auto_core.max_per_type,正整数、字符串或 null,1,"""all""","每类排序后的核心候选上限，立体异构体及其不同开放位点对分别计数。""all""、""*""、null 都表示不设此上限。","程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
 03 自动选择核心,auto_core.pick_mode,字符串,"""best""","""best""","""best""、""distance""、""ranked"" 按开放原子三维距离降序。""sequential"" 按枚举顺序。""random"" 按种子打乱。","程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
 03 自动选择核心,auto_core.pick_seed,整数,0,0,仅 random 使用，与导入嵌入的 seed 无关。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
-03 自动选择核心,auto_core.symmetric,布尔,继承 assembly.symmetric,继承 true,控制双臂是否对称生长。显式指定时必须和 assembly.symmetric 一致。即使双臂采用非对称生长，自动核心选择器仍寻找对称开放位点对。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
-03 自动选择核心,auto_core.ff_filter,对象,"{""enabled"":false,""ff"":""MMFF"",""max_dihedral_deg"":60.0,""max_iters"":500}","{""enabled"":false,""ff"":""MMFF"",""max_dihedral_deg"":60.0,""max_iters"":500}",只用于自动核心的力场优化和几何过滤。默认关闭。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
-03 自动选择核心,auto_core.xtb_filter,对象,"{""enabled"":false,""xtb_bin"":""xtb"",""gfn"":""1"",""max_dihedral_deg"":60.0,""timeout_sec"":600.0,""require_xtb"":true}","{""enabled"":false,""xtb_bin"":""xtb"",""gfn"":""1"",""max_dihedral_deg"":60.0,""timeout_sec"":600.0,""require_xtb"":true}",只用于自动核心的 xTB 优化和几何过滤。默认关闭。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
-04 组装、对称性与搜索范围,assembly.core,对象,省略,自动选择,手动指定核心单元、内部连接和开放位点。自动核心模式省略此对象。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.layers,非负整数或非空数组,2,1,"每条臂各自延伸的层数。[1,2] 会分别运行一层和两层，重复值去重。对称模式至少 1 层。线性双臂一共使用核心单元数加 2 × 层数个片段实例。",分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.symmetric,布尔,false,true,true 要求核心的开放位点等价，左右每层使用相同片段和接入方式，并检查分子图能否交换两臂。双单元核心必须使用相同片段。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.verify_3d_c2,布尔,false,true,再检查最终重原子坐标在绕轴旋转 180° 后能否近似重合并交换两臂。要求 symmetric=true。当前最多尝试 64 个二阶映射。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.c2_3d_tolerance,数值，Å,0.5,0.5,上述检查允许的最小拟合 RMSD 上限。启用时必须大于 0。阈值越小筛选越严格。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.fragment_ids,非空 ID 数组或 null,null,null → 全部 5 个片段,"全局的臂片段候选池。null 使用本次导入的所有 ID。例如 [""cap""] 限定两端来源。自动选核心时仍会在导入库中搜索。",分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.min_inner_sites,整数,2,2,内层片段至少需要的可用位点数，实际最低为 2。一层任务没有内层臂片段。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.allow_terminal_monotopic,布尔,true,true,末层是否允许只有一个可用位点的片段。false 时末层至少需要两个。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.growth_site_strategy,字符串,"""farthest""","""farthest""","给已接入的内层片段选下一处位点。""farthest"" 按拓扑键数最远，""first"" 取最小原子序号，""all"" 枚举不等价接入和延伸对。一层时无下一层。",分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.roles,对象,{},{},"自定义角色名映射到非空 ID 数组，例如 {""end"":[""cap"",""fluorene""]}。可在层规则里引用。",分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.layer_rules,对象,{},"{""both"":[{""bond_order"":2}]}",按左右臂和层指定片段、位点、键级或共轭条件。下文列出所有子键。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.enumerate_ez,布尔,true,true,枚举终产物中可区分、尚未定义的非环双键 E/Z。保留已指定的立体信息。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.max_stereoisomers,正整数,16,32,每条装配路径最多尝试的原始 E/Z 赋值数，去重前计数。检查汇总的 stereo_truncated。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.max_conformers_per_product,正整数,4,4,同批内同一结构最多评估的候选路径或构象数，从中择优。检查 conformer_truncated。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.sampling_strategy,字符串,"""stratified""","""stratified""","""stratified"" 在候选分组之间轮转分配机会。""ordered"" 遵循枚举次序。有限预算下会影响入选结构。",分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.max_products,正整数或 null,null,null,每次运行保留的非拒绝终产物上限，合并多个核心前生效。null 不限。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.max_splice_jobs,正整数或 null,null,null,每次运行尝试的臂拼接预算。对称模式至少要剩下两次才调度一对。不包含建核心、扭转采样和 E/Z 赋值。null 不限。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.max_states_per_layer,正整数或 null,null,null,限制每层保留的中间状态数。null 不限。控制最终产物数用 max_products。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.dedupe_against_db,布尔,true,false,true 跳过产物库中已有的合格结构。重复实验可设 false，再由 output.unique_structures 合并本次导出。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.assess_intermediates,布尔,false,false,是否也对核心和臂中间态评分。终产物始终评分。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.store_rejected,布尔,false,false,保留评分为 reject 的终产物到数据库。控制文件的导出仍仅含 pass 与 warn，较早被淘汰的分支不会因此保存。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.store_intermediates,布尔,true,true,保存回放用的中间态。layers 大于 0 时必须为 true。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.n_workers,非负整数,0,2,每次运行的工作线程或进程数。0 自动选择，最多 8。1 适合串行调试。独立于 ingest.workers 和 parallel_runs。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.chunk_size,正整数,64,64,每批候选任务的大小。对称模式还按工作线程数和剩余预算缩小批次。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.run_id,字符串,"""""",自动生成,单次运行的自定义编号。顶层非空 run_id 优先。多核心、多层数组合请留空或省略。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.splice,对象,见拼接几何,见拼接几何,新键的键级、长度、初始取向采样和化学检查。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.assess,对象,见结构评估,见结构评估,结构评分、警告和拒绝条件及松弛设置。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.ff_filter,对象,关闭,关闭,每次臂拼接后做力场优化和二面角过滤。与同一步 xTB 互斥。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.xtb_filter,对象,关闭,关闭,每次臂拼接后做 xTB 优化和二面角过滤。需要可用的外部程序。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.core_ff_filter,对象,关闭或继承,由 auto_core 设为关闭,显式双单元核心的力场过滤。两种 core 过滤器都省略时沿用臂的对应设置。auto_core 为对象时由该对象的 ff_filter 决定。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-04 组装、对称性与搜索范围,assembly.core_xtb_filter,对象,关闭或继承,由 auto_core 设为关闭,显式双单元核心的 xTB 过滤。自动核心对象中的 xtb_filter 优先。显式设置任意一种核心过滤器就取消两项的默认继承。,分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。
-05 手动指定核心,assembly.core.core_id,字符串,"""core""","""fixed-bridge""",核心的可读标签。负责标识来源，具体结构由 units、joins 和指定的键级决定。,本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
-05 手动指定核心,assembly.core.units,ID 数组,[],"[""bridge"",""bridge""]","手动模式必填。普通核心为一个或两个片段。对称双单元示例 [""bridge"",""bridge""]。显式指定 edges 时允许更多实例。",本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
-05 手动指定核心,assembly.core.joins,二维整数数组,[],"[[4,4]]","双单元核心恰好一项 [[i,j]]，依次取两个原片段各自位点表的第 i、j 项。单单元省略或写 []。",本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
-05 手动指定核心,assembly.core.join_bond_type,整数,0,2,核心内部连接所用键级。0 自动并沿用全局限制。1 或 2 显式限定单键或双键，必须与两端有效氢数匹配。,本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
-05 手动指定核心,assembly.core.open_sites,两个非负整数或 null,null,"[8,17]","[左,右] 指拼好核心后剩余位点表中的两个不同序号。null 在对称模式下寻找合格的远距离等价对，普通模式按代表位点和距离选择。显式指定后只使用这对位点。",本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
-05 手动指定核心,assembly.core.edges,对象数组,[],[],指定完整连接图，用于多臂、闭环、稠合或反应模板。非空时不用 joins、open_sites 或非零 join_bond_type。,本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
-05 手动指定核心,assembly.core.reaction_templates,对象,{},{},"自定义模板名映射至 [左侧SMARTS,右侧SMARTS]。每个模式各含一个 :1 保留原子和一个相邻 :2 离去基起点，只能切断非环单键。同名可覆盖内置模板。",本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
-06 显式连接图中的每一条边,assembly.core.edges[].kind,字符串,"""couple""",未用,"""couple"" 按位点成键，可闭环或多臂。""fuse"" 让两个片段共享一条芳香边。""reaction"" 按模板移去离去基并形成单键。",要求 layers=0、symmetric=false、无 layer_rules，并关闭逐步力场及 xTB 过滤器。a、b 的单元号对应 units 中的位置，使用最初片段的位点或匹配序号。整图必须连通。模板描述结构编辑，无法据此判断真实反应是否可行。
-06 显式连接图中的每一条边,assembly.core.edges[].a,非负整数数组,必填,未用,"左端。couple 用 [单元,位点]，fuse 用 [单元,位点1,位点2]，reaction 用 [单元,匹配序号]。序号从 0 起。",要求 layers=0、symmetric=false、无 layer_rules，并关闭逐步力场及 xTB 过滤器。a、b 的单元号对应 units 中的位置，使用最初片段的位点或匹配序号。整图必须连通。模板描述结构编辑，无法据此判断真实反应是否可行。
-06 显式连接图中的每一条边,assembly.core.edges[].b,非负整数数组,必填,未用,右端，与 a 采用相同格式。fuse 要求两个不同实例各选一对相邻中性芳香 C–H，顺序决定合并方向。,要求 layers=0、symmetric=false、无 layer_rules，并关闭逐步力场及 xTB 过滤器。a、b 的单元号对应 units 中的位置，使用最初片段的位点或匹配序号。整图必须连通。模板描述结构编辑，无法据此判断真实反应是否可行。
-06 显式连接图中的每一条边,assembly.core.edges[].order,整数,随 kind,未用,couple 省略时自动推导，手写只能是匹配的 1 或 2。reaction 省略或写 1。fuse 禁用，不能以 0 表示自动。,要求 layers=0、symmetric=false、无 layer_rules，并关闭逐步力场及 xTB 过滤器。a、b 的单元号对应 units 中的位置，使用最初片段的位点或匹配序号。整图必须连通。模板描述结构编辑，无法据此判断真实反应是否可行。
-06 显式连接图中的每一条边,assembly.core.edges[].template,字符串,仅 reaction 必填,未用,仅 reaction 使用。内置 aryl_halide_boronic_acid 和 aryl_halide_amine，或引用 reaction_templates 中的自定义名称。,要求 layers=0、symmetric=false、无 layer_rules，并关闭逐步力场及 xTB 过滤器。a、b 的单元号对应 units 中的位置，使用最初片段的位点或匹配序号。整图必须连通。模板描述结构编辑，无法据此判断真实反应是否可行。
+03 自动选择核心,auto_core.ff_filter,对象,关闭，见第 10 节,关闭，见第 10 节,只用于自动核心的力场优化和几何过滤。默认关闭。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
+03 自动选择核心,auto_core.xtb_filter,对象,关闭，见第 11 节,关闭，见第 11 节,只用于自动核心的 xTB 优化和几何过滤。默认关闭。,"程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。默认对每个构型的开放位点对做对称性去重。遍历全部合格的不等价位点对需同时设置 all_sites=true 和 max_per_type=""all""。"
+04 双臂拓展与搜索范围,assembly.layers,非负整数或非空数组,2,1,"每条臂各自延伸的层数。[1,2] 会分别运行一层和两层，重复值去重。对称模式至少 1 层。线性双臂一共使用核心单元数加 2 × 层数个片段实例。",本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.symmetric,布尔,false,true,true 要求核心的开放位点等价，左右每层使用相同片段和接入方式，并检查分子图能否交换两臂。双单元核心必须使用相同片段。,本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.fragment_ids,非空 ID 数组或 null,null,null → 全部 5 个片段,"全局的臂片段候选池。null 使用本次导入的所有 ID。例如 [""cap""] 限定两端来源。自动选核心时仍会在导入库中搜索。",本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.min_inner_sites,整数,2,2,内层片段至少需要的可用位点数，实际最低为 2。一层任务没有内层臂片段。,本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.allow_terminal_monotopic,布尔,true,true,末层是否允许只有一个可用位点的片段。false 时末层至少需要两个。,本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.growth_site_strategy,字符串,"""farthest""","""farthest""","给已接入的内层片段选下一处位点。""farthest"" 按拓扑键数最远，""first"" 取最小原子序号，""all"" 枚举不等价接入和延伸对。一层时无下一层。",本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.roles,对象,{},{},"自定义角色名映射到非空 ID 数组，例如 {""end"":[""cap"",""fluorene""]}。可在层规则里引用。",本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.layer_rules,对象,{},"{""both"":[{""bond_order"":2}]}",按左右臂和层指定片段、位点、键级或共轭条件。下文列出所有子键。,本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.sampling_strategy,字符串,"""stratified""","""stratified""","""stratified"" 在候选分组之间轮转分配机会。""ordered"" 遵循枚举次序。有限预算下会影响入选结构。",本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.max_splice_jobs,正整数或 null,null,null,每次运行尝试的臂拼接预算。对称模式至少要剩下两次才调度一对。不包含建核心、扭转采样和 E/Z 赋值。null 不限。,本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.max_states_per_layer,正整数或 null,null,null,限制每层保留的中间状态数。null 不限。控制最终产物数用 final.max_products。,本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.assess_intermediates,布尔,false,false,为装配树中的核心节点与臂中间态记录独立的默认评分，不使用 final.assess，不参与核心筛选。,本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.store_intermediates,布尔,true,true,保存回放用的中间态。layers 大于 0 时必须为 true。,本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.n_workers,非负整数,0,2,每次运行的工作线程或进程数。0 自动选择，最多 8。1 适合串行调试。独立于 ingest.workers 和 parallel_runs。,本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.chunk_size,正整数,64,64,每批候选任务的大小。对称模式还按工作线程数和剩余预算缩小批次。,本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.splice,对象,见拼接几何,见拼接几何,新键的键级、长度、初始取向采样和化学检查。,本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.ff_filter,对象,关闭,关闭,每次臂拼接后做力场优化和二面角过滤。与同一步 xTB 互斥。,本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+04 双臂拓展与搜索范围,assembly.xtb_filter,对象,关闭,关闭,每次臂拼接后做 xTB 优化和二面角过滤。需要可用的外部程序。,本段只设置双臂拓展。核心和终产物分别在各自的段内配置。
+05 手动指定核心,manual_core.core_id,字符串,"""core""","""fixed-bridge""",核心的可读标签。负责标识来源，具体结构由 units、joins 和指定的键级决定。,本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
+05 手动指定核心,manual_core.units,ID 数组,[],"[""bridge"",""bridge""]","手动模式必填。普通核心为一个或两个片段。对称双单元示例 [""bridge"",""bridge""]。显式指定 edges 时允许更多实例。",本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
+05 手动指定核心,manual_core.joins,二维整数数组,[],"[[4,4]]","双单元核心恰好一项 [[i,j]]，依次取两个原片段各自位点表的第 i、j 项。单单元省略或写 []。",本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
+05 手动指定核心,manual_core.join_bond_type,整数,0,2,核心内部连接所用键级。0 按两端位点自动判断。1 或 2 显式限定单键或双键，必须与两端有效氢数匹配。,本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
+05 手动指定核心,manual_core.open_sites,两个非负整数或 null,null,"[8,17]","[左,右] 指拼好核心后剩余位点表中的两个不同序号。null 在对称模式下寻找合格的远距离等价对，普通模式按代表位点和距离选择。显式指定后只使用这对位点。",本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
+05 手动指定核心,manual_core.edges,对象数组,[],[],指定完整连接图，用于多臂、闭环、稠合或反应模板。非空时不用 joins、open_sites 或非零 join_bond_type。,本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
+05 手动指定核心,manual_core.reaction_templates,对象,{},{},"自定义模板名映射至 [左侧SMARTS,右侧SMARTS]。每个模式各含一个 :1 保留原子和一个相邻 :2 离去基起点，只能切断非环单键。同名可覆盖内置模板。",本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
+05 手动指定核心,manual_core.splice,对象,{},见拼接几何,仅控制手动核心的拼接取向和几何，键级由 join_bond_type 指定。,本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
+05 手动指定核心,manual_core.ff_filter,对象,关闭,关闭,手动双单元核心力场优化与过滤。,本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
+05 手动指定核心,manual_core.xtb_filter,对象,关闭,关闭,手动双单元核心 xTB 优化与过滤。,本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。
+06 显式连接图中的每一条边,manual_core.edges[].kind,字符串,"""couple""",未用,"""couple"" 按位点成键，可闭环或多臂。""fuse"" 让两个片段共享一条芳香边。""reaction"" 按模板移去离去基并形成单键。",要求 layers=0、symmetric=false、无 layer_rules，并关闭逐步力场及 xTB 过滤器。a、b 的单元号对应 units 中的位置，使用最初片段的位点或匹配序号。整图必须连通。模板描述结构编辑，无法据此判断真实反应是否可行。
+06 显式连接图中的每一条边,manual_core.edges[].a,非负整数数组,必填,未用,"左端。couple 用 [单元,位点]，fuse 用 [单元,位点1,位点2]，reaction 用 [单元,匹配序号]。序号从 0 起。",要求 layers=0、symmetric=false、无 layer_rules，并关闭逐步力场及 xTB 过滤器。a、b 的单元号对应 units 中的位置，使用最初片段的位点或匹配序号。整图必须连通。模板描述结构编辑，无法据此判断真实反应是否可行。
+06 显式连接图中的每一条边,manual_core.edges[].b,非负整数数组,必填,未用,右端，与 a 采用相同格式。fuse 要求两个不同实例各选一对相邻中性芳香 C–H，顺序决定合并方向。,要求 layers=0、symmetric=false、无 layer_rules，并关闭逐步力场及 xTB 过滤器。a、b 的单元号对应 units 中的位置，使用最初片段的位点或匹配序号。整图必须连通。模板描述结构编辑，无法据此判断真实反应是否可行。
+06 显式连接图中的每一条边,manual_core.edges[].order,整数,随 kind,未用,couple 省略时自动推导，手写只能是匹配的 1 或 2。reaction 省略或写 1。fuse 禁用，不能以 0 表示自动。,要求 layers=0、symmetric=false、无 layer_rules，并关闭逐步力场及 xTB 过滤器。a、b 的单元号对应 units 中的位置，使用最初片段的位点或匹配序号。整图必须连通。模板描述结构编辑，无法据此判断真实反应是否可行。
+06 显式连接图中的每一条边,manual_core.edges[].template,字符串,仅 reaction 必填,未用,仅 reaction 使用。内置 aryl_halide_boronic_acid 和 aryl_halide_amine，或引用 reaction_templates 中的自定义名称。,要求 layers=0、symmetric=false、无 layer_rules，并关闭逐步力场及 xTB 过滤器。a、b 的单元号对应 units 中的位置，使用最初片段的位点或匹配序号。整图必须连通。模板描述结构编辑，无法据此判断真实反应是否可行。
 07 按臂指定层规则,assembly.layer_rules.both,规则对象数组,[],"[{""bond_order"":2}]",左右臂共用。数组第 0 项对应靠近核心的第一层，向外依次排列。可用空对象 {} 占位。,规则数组长度不得超过层数。若 layers 是多个值，规则必须同时适配每个层数。
 07 按臂指定层规则,assembly.layer_rules.L,规则对象数组,继承 both,继承 both,只作用于左臂。若显式给出，整条左臂改用这个数组。未列出的更外层按空规则处理。,规则数组长度不得超过层数。若 layers 是多个值，规则必须同时适配每个层数。
 07 按臂指定层规则,assembly.layer_rules.R,规则对象数组,继承 both,继承 both,只作用于右臂，覆盖方式同 L。对称模式下两臂每一层的有效规则必须完全相同。,规则数组长度不得超过层数。若 layers 是多个值，规则必须同时适配每个层数。
 08 每层可选的 7 个条件,assembly.layer_rules.both[].role,字符串,省略,省略,必须先在 assembly.roles 定义。仅使用该角色的片段。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-08 每层可选的 7 个条件,assembly.layer_rules.L[].role,字符串,省略,继承 both，同层 省略,必须先在 assembly.roles 定义。仅使用该角色的片段。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-08 每层可选的 7 个条件,assembly.layer_rules.R[].role,字符串,省略,继承 both，同层 省略,必须先在 assembly.roles 定义。仅使用该角色的片段。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
+08 每层可选的 7 个条件,assembly.layer_rules.L[].role,字符串,省略,省略,必须先在 assembly.roles 定义。仅使用该角色的片段。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
+08 每层可选的 7 个条件,assembly.layer_rules.R[].role,字符串,省略,省略,必须先在 assembly.roles 定义。仅使用该角色的片段。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
 08 每层可选的 7 个条件,assembly.layer_rules.both[].fragment_ids,非空 ID 数组,省略,省略,这一层允许的候选 ID。与全局候选池和角色取交集。请保证所列 ID 在本次片段库中。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-08 每层可选的 7 个条件,assembly.layer_rules.L[].fragment_ids,非空 ID 数组,省略,继承 both，同层 省略,这一层允许的候选 ID。与全局候选池和角色取交集。请保证所列 ID 在本次片段库中。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-08 每层可选的 7 个条件,assembly.layer_rules.R[].fragment_ids,非空 ID 数组,省略,继承 both，同层 省略,这一层允许的候选 ID。与全局候选池和角色取交集。请保证所列 ID 在本次片段库中。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
+08 每层可选的 7 个条件,assembly.layer_rules.L[].fragment_ids,非空 ID 数组,省略,省略,这一层允许的候选 ID。与全局候选池和角色取交集。请保证所列 ID 在本次片段库中。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
+08 每层可选的 7 个条件,assembly.layer_rules.R[].fragment_ids,非空 ID 数组,省略,省略,这一层允许的候选 ID。与全局候选池和角色取交集。请保证所列 ID 在本次片段库中。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
 08 每层可选的 7 个条件,assembly.layer_rules.both[].parent_smarts,SMARTS 字符串,省略,省略,匹配已建好一侧的待连接原子。第一层匹配核心，后续层匹配当前生长端。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-08 每层可选的 7 个条件,assembly.layer_rules.L[].parent_smarts,SMARTS 字符串,省略,继承 both，同层 省略,匹配已建好一侧的待连接原子。第一层匹配核心，后续层匹配当前生长端。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-08 每层可选的 7 个条件,assembly.layer_rules.R[].parent_smarts,SMARTS 字符串,省略,继承 both，同层 省略,匹配已建好一侧的待连接原子。第一层匹配核心，后续层匹配当前生长端。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
+08 每层可选的 7 个条件,assembly.layer_rules.L[].parent_smarts,SMARTS 字符串,省略,省略,匹配已建好一侧的待连接原子。第一层匹配核心，后续层匹配当前生长端。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
+08 每层可选的 7 个条件,assembly.layer_rules.R[].parent_smarts,SMARTS 字符串,省略,省略,匹配已建好一侧的待连接原子。第一层匹配核心，后续层匹配当前生长端。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
 08 每层可选的 7 个条件,assembly.layer_rules.both[].attach_smarts,SMARTS 字符串,省略,省略,匹配新片段接到母体上的原子。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-08 每层可选的 7 个条件,assembly.layer_rules.L[].attach_smarts,SMARTS 字符串,省略,继承 both，同层 省略,匹配新片段接到母体上的原子。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-08 每层可选的 7 个条件,assembly.layer_rules.R[].attach_smarts,SMARTS 字符串,省略,继承 both，同层 省略,匹配新片段接到母体上的原子。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
+08 每层可选的 7 个条件,assembly.layer_rules.L[].attach_smarts,SMARTS 字符串,省略,省略,匹配新片段接到母体上的原子。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
+08 每层可选的 7 个条件,assembly.layer_rules.R[].attach_smarts,SMARTS 字符串,省略,省略,匹配新片段接到母体上的原子。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
 08 每层可选的 7 个条件,assembly.layer_rules.both[].growth_smarts,SMARTS 字符串,省略,省略,匹配新片段留给下一层的原子。末层禁止使用，一层任务应省略。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-08 每层可选的 7 个条件,assembly.layer_rules.L[].growth_smarts,SMARTS 字符串,省略,继承 both，同层 省略,匹配新片段留给下一层的原子。末层禁止使用，一层任务应省略。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-08 每层可选的 7 个条件,assembly.layer_rules.R[].growth_smarts,SMARTS 字符串,省略,继承 both，同层 省略,匹配新片段留给下一层的原子。末层禁止使用，一层任务应省略。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
+08 每层可选的 7 个条件,assembly.layer_rules.L[].growth_smarts,SMARTS 字符串,省略,省略,匹配新片段留给下一层的原子。末层禁止使用，一层任务应省略。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
+08 每层可选的 7 个条件,assembly.layer_rules.R[].growth_smarts,SMARTS 字符串,省略,省略,匹配新片段留给下一层的原子。末层禁止使用，一层任务应省略。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
 08 每层可选的 7 个条件,assembly.layer_rules.both[].bond_order,整数,0,2,本层键级。0 自动，1 单键，2 双键。非零键级须与 splice.bond_type 兼容。不同层用不同键级时，全局设为 0。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-08 每层可选的 7 个条件,assembly.layer_rules.L[].bond_order,整数,0,继承 both，同层 2,本层键级。0 自动，1 单键，2 双键。非零键级须与 splice.bond_type 兼容。不同层用不同键级时，全局设为 0。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-08 每层可选的 7 个条件,assembly.layer_rules.R[].bond_order,整数,0,继承 both，同层 2,本层键级。0 自动，1 单键，2 双键。非零键级须与 splice.bond_type 兼容。不同层用不同键级时，全局设为 0。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
+08 每层可选的 7 个条件,assembly.layer_rules.L[].bond_order,整数,0,2,本层键级。0 自动，1 单键，2 双键。非零键级须与 splice.bond_type 兼容。不同层用不同键级时，全局设为 0。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
+08 每层可选的 7 个条件,assembly.layer_rules.R[].bond_order,整数,0,2,本层键级。0 自动，1 单键，2 双键。非零键级须与 splice.bond_type 兼容。不同层用不同键级时，全局设为 0。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
 08 每层可选的 7 个条件,assembly.layer_rules.both[].conjugated,布尔,false,false,对单键连接端要求芳香或 sp、sp² 特征，内层还检查片段内的连续 π 路径。仅作结构筛选。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-08 每层可选的 7 个条件,assembly.layer_rules.L[].conjugated,布尔,false,继承 both，同层 false,对单键连接端要求芳香或 sp、sp² 特征，内层还检查片段内的连续 π 路径。仅作结构筛选。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-08 每层可选的 7 个条件,assembly.layer_rules.R[].conjugated,布尔,false,继承 both，同层 false,对单键连接端要求芳香或 sp、sp² 特征，内层还检查片段内的连续 π 路径。仅作结构筛选。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
-09 拼接几何与键级,assembly.splice.bond_type,整数,0,2,0 按有效氢数自动匹配，1 只接受单键，2 只接受双键。作用于所有臂与自动核心的开放位点。内部连接若显式指定非零 join_bond_type 则使用后者。,普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
-09 拼接几何与键级,assembly.splice.target_bond_length,正数，Å,1.54,1.54,新键的初始目标长度。设为 1.54 时双键自动采用 1.34 Å。其他正数直接使用。后续优化可改变实际键长。,普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
-09 拼接几何与键级,assembly.splice.allow_unsaturated_2h_as_1h,布尔,true,true,普通拼接时，末端 =CH₂ 是否可作为 1H 位点参与单键。关闭时排除这类位点。不会将其变为双键位点。,普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
-09 拼接几何与键级,assembly.splice.sanitize,布尔,true,true,拼接后运行 RDKit 化学合法性检查。建议保留 true。关闭此处检查也不取消后续评估。,普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
-09 拼接几何与键级,assembly.splice.torsion_samples,非负整数,24,24,单键初始扭转角采样数。0 或 1 不扫描。双键初始取向仅考虑同平面 0° 和 180°，与 E/Z 枚举上限分开。,普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
-09 拼接几何与键级,assembly.splice.aromatic_planarity_weight,数值,0.08,0.08,对芳香连接扭转的几何惩罚权重，0 关闭此项。该权重与最终评分权重分开。,普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
-09 拼接几何与键级,assembly.splice.sample_select,字符串,"""geometry""","""geometry""","""geometry"" 根据几何冲突等选初始角。""energy"" 在对应步骤启用力场或 xTB 过滤时，对采样角优化后择优，否则沿用几何选择。已枚举的核心 E/Z 分开择优。",普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
-10 力场优化与二面角过滤,auto_core.ff_filter.enabled,布尔,false,false,开启当前步骤的力场优化，并对新键二面角执行硬筛选。默认关闭。,这 4 项可用于上述三个位置。auto_core.ff_filter 管自动核心。assembly.ff_filter 管臂。assembly.core_ff_filter 管显式核心。同一步的 ff_filter 与 xtb_filter 最多开启一种。
-10 力场优化与二面角过滤,assembly.ff_filter.enabled,布尔,false,false,开启当前步骤的力场优化，并对新键二面角执行硬筛选。默认关闭。,这 4 项可用于上述三个位置。auto_core.ff_filter 管自动核心。assembly.ff_filter 管臂。assembly.core_ff_filter 管显式核心。同一步的 ff_filter 与 xtb_filter 最多开启一种。
-10 力场优化与二面角过滤,assembly.core_ff_filter.enabled,布尔,false,由 auto_core 设置为 false,开启当前步骤的力场优化，并对新键二面角执行硬筛选。默认关闭。,这 4 项可用于上述三个位置。auto_core.ff_filter 管自动核心。assembly.ff_filter 管臂。assembly.core_ff_filter 管显式核心。同一步的 ff_filter 与 xtb_filter 最多开启一种。
-10 力场优化与二面角过滤,auto_core.ff_filter.ff,字符串,"""MMFF""","""MMFF""","""MMFF"" 或 ""UFF""。MMFF94 参数不足时可以改用 UFF。",这 4 项可用于上述三个位置。auto_core.ff_filter 管自动核心。assembly.ff_filter 管臂。assembly.core_ff_filter 管显式核心。同一步的 ff_filter 与 xtb_filter 最多开启一种。
-10 力场优化与二面角过滤,assembly.ff_filter.ff,字符串,"""MMFF""","""MMFF""","""MMFF"" 或 ""UFF""。MMFF94 参数不足时可以改用 UFF。",这 4 项可用于上述三个位置。auto_core.ff_filter 管自动核心。assembly.ff_filter 管臂。assembly.core_ff_filter 管显式核心。同一步的 ff_filter 与 xtb_filter 最多开启一种。
-10 力场优化与二面角过滤,assembly.core_ff_filter.ff,字符串,"""MMFF""","由 auto_core 设置为 ""MMFF""","""MMFF"" 或 ""UFF""。MMFF94 参数不足时可以改用 UFF。",这 4 项可用于上述三个位置。auto_core.ff_filter 管自动核心。assembly.ff_filter 管臂。assembly.core_ff_filter 管显式核心。同一步的 ff_filter 与 xtb_filter 最多开启一种。
-10 力场优化与二面角过滤,auto_core.ff_filter.max_dihedral_deg,数值，度,60.0,60.0,新键二面角偏离共面的允许上限。超过时淘汰该候选，最终几何也会复查适用的连接。,这 4 项可用于上述三个位置。auto_core.ff_filter 管自动核心。assembly.ff_filter 管臂。assembly.core_ff_filter 管显式核心。同一步的 ff_filter 与 xtb_filter 最多开启一种。
-10 力场优化与二面角过滤,assembly.ff_filter.max_dihedral_deg,数值，度,60.0,60.0,新键二面角偏离共面的允许上限。超过时淘汰该候选，最终几何也会复查适用的连接。,这 4 项可用于上述三个位置。auto_core.ff_filter 管自动核心。assembly.ff_filter 管臂。assembly.core_ff_filter 管显式核心。同一步的 ff_filter 与 xtb_filter 最多开启一种。
-10 力场优化与二面角过滤,assembly.core_ff_filter.max_dihedral_deg,数值，度,60.0,由 auto_core 设置为 60.0,新键二面角偏离共面的允许上限。超过时淘汰该候选，最终几何也会复查适用的连接。,这 4 项可用于上述三个位置。auto_core.ff_filter 管自动核心。assembly.ff_filter 管臂。assembly.core_ff_filter 管显式核心。同一步的 ff_filter 与 xtb_filter 最多开启一种。
-10 力场优化与二面角过滤,auto_core.ff_filter.max_iters,正整数,500,500,每次力场优化的迭代上限。不能代替 ingest.ff_max_iters 或 assess.relax_max_iters。,这 4 项可用于上述三个位置。auto_core.ff_filter 管自动核心。assembly.ff_filter 管臂。assembly.core_ff_filter 管显式核心。同一步的 ff_filter 与 xtb_filter 最多开启一种。
-10 力场优化与二面角过滤,assembly.ff_filter.max_iters,正整数,500,500,每次力场优化的迭代上限。不能代替 ingest.ff_max_iters 或 assess.relax_max_iters。,这 4 项可用于上述三个位置。auto_core.ff_filter 管自动核心。assembly.ff_filter 管臂。assembly.core_ff_filter 管显式核心。同一步的 ff_filter 与 xtb_filter 最多开启一种。
-10 力场优化与二面角过滤,assembly.core_ff_filter.max_iters,正整数,500,由 auto_core 设置为 500,每次力场优化的迭代上限。不能代替 ingest.ff_max_iters 或 assess.relax_max_iters。,这 4 项可用于上述三个位置。auto_core.ff_filter 管自动核心。assembly.ff_filter 管臂。assembly.core_ff_filter 管显式核心。同一步的 ff_filter 与 xtb_filter 最多开启一种。
-11 xTB 优化与二面角过滤,auto_core.xtb_filter.enabled,布尔,false,false,开启当前步骤的外部 xTB 优化并检查新键二面角。运行成本较高。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,assembly.xtb_filter.enabled,布尔,false,false,开启当前步骤的外部 xTB 优化并检查新键二面角。运行成本较高。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,assembly.core_xtb_filter.enabled,布尔,false,由 auto_core 设置为 false,开启当前步骤的外部 xTB 优化并检查新键二面角。运行成本较高。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,auto_core.xtb_filter.xtb_bin,字符串,"""xtb""","""xtb""",命令名或可执行文件路径。打开过滤器后环境中必须能调用它。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,assembly.xtb_filter.xtb_bin,字符串,"""xtb""","""xtb""",命令名或可执行文件路径。打开过滤器后环境中必须能调用它。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,assembly.core_xtb_filter.xtb_bin,字符串,"""xtb""","由 auto_core 设置为 ""xtb""",命令名或可执行文件路径。打开过滤器后环境中必须能调用它。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,auto_core.xtb_filter.gfn,字符串,"""1""","""1""","常用 ""0""、""1""、""2""、""ff""。默认 ""1""。gfnff、gfn-ff、gnff 也映射为 ff。与导入阶段 ingest.xtb_gfn 分开。",这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,assembly.xtb_filter.gfn,字符串,"""1""","""1""","常用 ""0""、""1""、""2""、""ff""。默认 ""1""。gfnff、gfn-ff、gnff 也映射为 ff。与导入阶段 ingest.xtb_gfn 分开。",这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,assembly.core_xtb_filter.gfn,字符串,"""1""","由 auto_core 设置为 ""1""","常用 ""0""、""1""、""2""、""ff""。默认 ""1""。gfnff、gfn-ff、gnff 也映射为 ff。与导入阶段 ingest.xtb_gfn 分开。",这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,auto_core.xtb_filter.max_dihedral_deg,数值，度,60.0,60.0,允许的二面角偏离共面上限。超限淘汰该候选，最终构象会复查适用连接。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,assembly.xtb_filter.max_dihedral_deg,数值，度,60.0,60.0,允许的二面角偏离共面上限。超限淘汰该候选，最终构象会复查适用连接。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,assembly.core_xtb_filter.max_dihedral_deg,数值，度,60.0,由 auto_core 设置为 60.0,允许的二面角偏离共面上限。超限淘汰该候选，最终构象会复查适用连接。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,auto_core.xtb_filter.timeout_sec,数值，秒,600.0,600.0,每次 xTB 调用的超时，建议正数。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,assembly.xtb_filter.timeout_sec,数值，秒,600.0,600.0,每次 xTB 调用的超时，建议正数。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,assembly.core_xtb_filter.timeout_sec,数值，秒,600.0,由 auto_core 设置为 600.0,每次 xTB 调用的超时，建议正数。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,auto_core.xtb_filter.require_xtb,布尔,true,true,当前版本接受此键，但开启逐步过滤就会检查 xTB 是否可用，设成 false 也不会自动退回力场。想禁用时设 enabled=false。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,assembly.xtb_filter.require_xtb,布尔,true,true,当前版本接受此键，但开启逐步过滤就会检查 xTB 是否可用，设成 false 也不会自动退回力场。想禁用时设 enabled=false。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-11 xTB 优化与二面角过滤,assembly.core_xtb_filter.require_xtb,布尔,true,由 auto_core 设置为 true,当前版本接受此键，但开启逐步过滤就会检查 xTB 是否可用，设成 false 也不会自动退回力场。想禁用时设 enabled=false。,这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。
-12 评分、拒绝条件与几何松弛,assembly.assess.allowed_elements,元素字符串数组,"[""H"",""C"",""N"",""O"",""S"",""F"",""Cl"",""Br"",""I"",""P"",""B"",""Si""]","[""H"",""C"",""N"",""O"",""S"",""F"",""Cl"",""Br"",""I"",""P"",""B"",""Si""]",允许的元素全集，包括显式 H。结构中含有未列元素会被拒绝。该列表与导入时识别连接位点的 site_elements 分开。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.allow_radicals,布尔,false,false,是否允许自由基。false 时检测到自由基即拒绝。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.allow_charges,布尔,false,false,是否允许原子带形式电荷。false 时即使分子总电荷为零，含带电原子的结构也会被拒绝。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.max_abs_charge,整数,0,0,允许电荷时同时限制分子总电荷和每个原子的形式电荷绝对值。若允许 ±1，需同时设 allow_charges=true 和 max_abs_charge=1。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.vdw_scale_clash,数值,0.82,0.82,普通非键合原子对的距离除以范德华半径和，小于此比值计为碰撞。排除拓扑距离不超过两键的原子对。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.vdw_scale_severe,数值,0.7,0.7,严重碰撞的距离比阈值，适用于纳入统计的原子对。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.vdw_scale_14,数值,0.78,0.78,对间隔三条化学键的 1–4 原子对使用此普通碰撞阈值。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.include_h_contacts,布尔,false,false,碰撞统计是否包括氢原子。false 只看重原子。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.max_clashes,整数,6,6,普通碰撞数超过此值添加提示，并影响位阻分。该提示本身不会直接拒绝结构。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.max_severe_clashes,整数,0,0,严重碰撞数超过此值直接拒绝，0 表示不能有严重碰撞。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.aromatic_ring_rmsd_max,数值，Å,0.12,0.12,芳环和稠合芳环系的最大拟合平面 RMSD 超限时发出重要警告。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.plane_tolerance,数值，Å,0.25,0.25,统计重原子到整分子拟合平面的距离不超过该值的比例 plane_fraction。只做统计，不直接参与打分或拒绝。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.double_planarity_max,数值，度,10.0,10.0,检查参与双键且有三个相邻原子的碳，其局部三键角之和与 360° 的最大偏差。超出时发出重要警告。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.junction_dihedral_max,数值，度,75.0,75.0,适用的芳环连接二面角警告阈值。用于评估。要在拼接时直接淘汰，使用已启用过滤器的 max_dihedral_deg。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.min_pi_fraction,数值，0 至 1,0.0,0.0,最大连续 π 子图原子数占全部重原子的比例下限。低于下限发出重要警告，0 不设下限。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.min_pi_atoms,非负整数,0,0,最大连续 π 子图原子数下限，低于下限发出重要警告，0 不设下限。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.max_sascore,数值,6.5,6.5,SA 分数可用时，超过此值发出高合成难度警告并影响评分。建议不超过 reject_sascore。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.reject_sascore,数值,8.5,8.5,SA 分数可用时，超过此值直接拒绝。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.max_undefined_stereo,整数,0,0,未定义立体中心及相关双键计数上限。超出会提示并影响合成分。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.max_small_rings,整数,0,0,三元环和四元环计数上限。超出会提示并影响合成分。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.use_pains,布尔,true,true,启用 PAINS 结构匹配。命中时记录重要警告并扣分。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.use_brenk,布尔,true,true,启用 Brenk 结构匹配。命中时记录重要警告并扣分。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.weights,数值对象,"{""validity"":0.3,""steric"":0.25,""planarity"":0.2,""synth"":0.25}","{""validity"":0.3,""steric"":0.25,""planarity"":0.2,""synth"":0.25}",总分的四项相对权重，完整键名见下表。写入对象会整体替换默认对象。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.pass_score,数值,0.62,0.62,没有硬失败且无重要警告、总分达到此阈值才判为 pass。分数范围为 0 到 1。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.warn_score,数值,0.45,0.45,当前版本只把它写进阈值记录，不参与 pass、warn、reject 判定。调高此项不会删除低分分子。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.relax,布尔,false,true,在评估时做力场几何松弛。若未收敛或双键立体翻转则保留原坐标并记录 RELAX_FAILED。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.relax_max_iters,整数,300,1200,松弛时的最大迭代次数，relax=true 时至少 1。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-12 评分、拒绝条件与几何松弛,assembly.assess.relax_radius,数值，Å,6.0,100,离所有新键端点都超过该半径的原子固定。启用时不能为负。示例设置 100 Å，涵盖示例分子的所有原子。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
-13 评分权重,assembly.assess.weights.validity,数值,0.3,0.3,化学有效性分量的权重。,只使用这四项。程序对正权重归一化。自定义对象中漏掉的项按 0 处理，非正值也按 0 处理。如果四项均不可用，则改为四项等权。建议每次写齐。
-13 评分权重,assembly.assess.weights.steric,数值,0.25,0.25,位阻和原子碰撞分量的权重。,只使用这四项。程序对正权重归一化。自定义对象中漏掉的项按 0 处理，非正值也按 0 处理。如果四项均不可用，则改为四项等权。建议每次写齐。
-13 评分权重,assembly.assess.weights.planarity,数值,0.2,0.2,芳环及连接平面性分量的权重。,只使用这四项。程序对正权重归一化。自定义对象中漏掉的项按 0 处理，非正值也按 0 处理。如果四项均不可用，则改为四项等权。建议每次写齐。
-13 评分权重,assembly.assess.weights.synth,数值,0.25,0.25,合成难度、结构警告等分量的权重。,只使用这四项。程序对正权重归一化。自定义对象中漏掉的项按 0 处理，非正值也按 0 处理。如果四项均不可用，则改为四项等权。建议每次写齐。
+08 每层可选的 7 个条件,assembly.layer_rules.L[].conjugated,布尔,false,false,对单键连接端要求芳香或 sp、sp² 特征，内层还检查片段内的连续 π 路径。仅作结构筛选。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
+08 每层可选的 7 个条件,assembly.layer_rules.R[].conjugated,布尔,false,false,对单键连接端要求芳香或 sp、sp² 特征，内层还检查片段内的连续 π 路径。仅作结构筛选。,位点 SMARTS 以 :1 标出锚点，如 [cH:1]。缺省时取第一个原子，最多一个 :1。只允许表内 7 个字段。示例值取 both 的第一层。
+09 拼接几何与键级,assembly.splice.bond_type,整数,0,2,0 按有效氢数自动匹配，1 只接受单键，2 只接受双键。仅用于 assembly.splice，限制各层臂拼接。核心段使用 join_bond_type。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,auto_core.splice.target_bond_length,正数，Å,1.54,1.54,新键的初始目标长度。设为 1.54 时双键自动采用 1.34 Å。其他正数直接使用。后续优化可改变实际键长。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,manual_core.splice.target_bond_length,正数，Å,1.54,1.54,新键的初始目标长度。设为 1.54 时双键自动采用 1.34 Å。其他正数直接使用。后续优化可改变实际键长。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,assembly.splice.target_bond_length,正数，Å,1.54,1.54,新键的初始目标长度。设为 1.54 时双键自动采用 1.34 Å。其他正数直接使用。后续优化可改变实际键长。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,auto_core.splice.allow_unsaturated_2h_as_1h,布尔,true,true,普通拼接时，末端 =CH₂ 是否可作为 1H 位点参与单键。关闭时排除这类位点。不会将其变为双键位点。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,manual_core.splice.allow_unsaturated_2h_as_1h,布尔,true,true,普通拼接时，末端 =CH₂ 是否可作为 1H 位点参与单键。关闭时排除这类位点。不会将其变为双键位点。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,assembly.splice.allow_unsaturated_2h_as_1h,布尔,true,true,普通拼接时，末端 =CH₂ 是否可作为 1H 位点参与单键。关闭时排除这类位点。不会将其变为双键位点。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,auto_core.splice.sanitize,布尔,true,true,拼接后运行 RDKit 化学合法性检查。建议保留 true。关闭此处检查也不取消后续评估。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,manual_core.splice.sanitize,布尔,true,true,拼接后运行 RDKit 化学合法性检查。建议保留 true。关闭此处检查也不取消后续评估。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,assembly.splice.sanitize,布尔,true,true,拼接后运行 RDKit 化学合法性检查。建议保留 true。关闭此处检查也不取消后续评估。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,auto_core.splice.torsion_samples,非负整数,24,24,单键初始扭转角采样数。0 或 1 不扫描。双键初始取向仅考虑同平面 0° 和 180°，与 E/Z 枚举上限分开。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,manual_core.splice.torsion_samples,非负整数,24,24,单键初始扭转角采样数。0 或 1 不扫描。双键初始取向仅考虑同平面 0° 和 180°，与 E/Z 枚举上限分开。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,assembly.splice.torsion_samples,非负整数,24,24,单键初始扭转角采样数。0 或 1 不扫描。双键初始取向仅考虑同平面 0° 和 180°，与 E/Z 枚举上限分开。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,auto_core.splice.aromatic_planarity_weight,数值,0.08,0.08,对芳香连接扭转的几何惩罚权重，0 关闭此项。该权重与最终评分权重分开。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,manual_core.splice.aromatic_planarity_weight,数值,0.08,0.08,对芳香连接扭转的几何惩罚权重，0 关闭此项。该权重与最终评分权重分开。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,assembly.splice.aromatic_planarity_weight,数值,0.08,0.08,对芳香连接扭转的几何惩罚权重，0 关闭此项。该权重与最终评分权重分开。,三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,auto_core.splice.sample_select,字符串,"""geometry""","""geometry""","""geometry"" 根据几何冲突等选初始角。""energy"" 在对应步骤启用力场或 xTB 过滤时，对采样角优化后择优，否则沿用几何选择。已枚举的核心 E/Z 分开择优。",三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,manual_core.splice.sample_select,字符串,"""geometry""","""geometry""","""geometry"" 根据几何冲突等选初始角。""energy"" 在对应步骤启用力场或 xTB 过滤时，对采样角优化后择优，否则沿用几何选择。已枚举的核心 E/Z 分开择优。",三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+09 拼接几何与键级,assembly.splice.sample_select,字符串,"""geometry""","""geometry""","""geometry"" 根据几何冲突等选初始角。""energy"" 在对应步骤启用力场或 xTB 过滤时，对采样角优化后择优，否则沿用几何选择。已枚举的核心 E/Z 分开择优。",三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。
+10 力场优化与二面角过滤,auto_core.ff_filter.enabled,布尔,false,false,开启当前步骤的力场优化。核心或接臂时同时检查适用的二面角。,各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+10 力场优化与二面角过滤,manual_core.ff_filter.enabled,布尔,false,false,开启当前步骤的力场优化。核心或接臂时同时检查适用的二面角。,各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+10 力场优化与二面角过滤,assembly.ff_filter.enabled,布尔,false,false,开启当前步骤的力场优化。核心或接臂时同时检查适用的二面角。,各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+10 力场优化与二面角过滤,final.ez_ff.enabled,布尔,false,false,开启当前步骤的力场优化。核心或接臂时同时检查适用的二面角。,各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+10 力场优化与二面角过滤,auto_core.ff_filter.ff,字符串,"""MMFF""","""MMFF""","""MMFF"" 或 ""UFF""。MMFF94 参数不足时可以改用 UFF。",各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+10 力场优化与二面角过滤,manual_core.ff_filter.ff,字符串,"""MMFF""","""MMFF""","""MMFF"" 或 ""UFF""。MMFF94 参数不足时可以改用 UFF。",各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+10 力场优化与二面角过滤,assembly.ff_filter.ff,字符串,"""MMFF""","""MMFF""","""MMFF"" 或 ""UFF""。MMFF94 参数不足时可以改用 UFF。",各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+10 力场优化与二面角过滤,final.ez_ff.ff,字符串,"""MMFF""","""MMFF""","""MMFF"" 或 ""UFF""。MMFF94 参数不足时可以改用 UFF。",各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+10 力场优化与二面角过滤,auto_core.ff_filter.max_dihedral_deg,数值，度,60.0,60.0,新键二面角偏离共面的允许上限。超过时淘汰该候选。终检阈值在 final 单独指定。,各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+10 力场优化与二面角过滤,manual_core.ff_filter.max_dihedral_deg,数值，度,60.0,60.0,新键二面角偏离共面的允许上限。超过时淘汰该候选。终检阈值在 final 单独指定。,各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+10 力场优化与二面角过滤,assembly.ff_filter.max_dihedral_deg,数值，度,60.0,60.0,新键二面角偏离共面的允许上限。超过时淘汰该候选。终检阈值在 final 单独指定。,各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+10 力场优化与二面角过滤,auto_core.ff_filter.max_iters,正整数,500,500,每次力场优化的迭代上限。不能代替 ingest.ff_max_iters 或 assess.relax_max_iters。,各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+10 力场优化与二面角过滤,manual_core.ff_filter.max_iters,正整数,500,500,每次力场优化的迭代上限。不能代替 ingest.ff_max_iters 或 assess.relax_max_iters。,各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+10 力场优化与二面角过滤,assembly.ff_filter.max_iters,正整数,500,500,每次力场优化的迭代上限。不能代替 ingest.ff_max_iters 或 assess.relax_max_iters。,各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+10 力场优化与二面角过滤,final.ez_ff.max_iters,正整数,500,500,每次力场优化的迭代上限。不能代替 ingest.ff_max_iters 或 assess.relax_max_iters。,各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。
+11 xTB 优化与二面角过滤,auto_core.xtb_filter.enabled,布尔,false,false,开启当前步骤的外部 xTB 优化。核心或接臂时同时检查适用的二面角。运行成本较高。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,manual_core.xtb_filter.enabled,布尔,false,false,开启当前步骤的外部 xTB 优化。核心或接臂时同时检查适用的二面角。运行成本较高。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,assembly.xtb_filter.enabled,布尔,false,false,开启当前步骤的外部 xTB 优化。核心或接臂时同时检查适用的二面角。运行成本较高。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,final.ez_xtb.enabled,布尔,false,false,开启当前步骤的外部 xTB 优化。核心或接臂时同时检查适用的二面角。运行成本较高。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,auto_core.xtb_filter.xtb_bin,字符串,"""xtb""","""xtb""",命令名或可执行文件路径。打开过滤器后环境中必须能调用它。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,manual_core.xtb_filter.xtb_bin,字符串,"""xtb""","""xtb""",命令名或可执行文件路径。打开过滤器后环境中必须能调用它。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,assembly.xtb_filter.xtb_bin,字符串,"""xtb""","""xtb""",命令名或可执行文件路径。打开过滤器后环境中必须能调用它。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,final.ez_xtb.xtb_bin,字符串,"""xtb""","""xtb""",命令名或可执行文件路径。打开过滤器后环境中必须能调用它。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,auto_core.xtb_filter.gfn,字符串,"""1""","""1""","常用 ""0""、""1""、""2""、""ff""。默认 ""1""。gfnff、gfn-ff、gnff 也映射为 ff。与导入阶段 ingest.xtb_gfn 分开。",各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,manual_core.xtb_filter.gfn,字符串,"""1""","""1""","常用 ""0""、""1""、""2""、""ff""。默认 ""1""。gfnff、gfn-ff、gnff 也映射为 ff。与导入阶段 ingest.xtb_gfn 分开。",各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,assembly.xtb_filter.gfn,字符串,"""1""","""1""","常用 ""0""、""1""、""2""、""ff""。默认 ""1""。gfnff、gfn-ff、gnff 也映射为 ff。与导入阶段 ingest.xtb_gfn 分开。",各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,final.ez_xtb.gfn,字符串,"""1""","""1""","常用 ""0""、""1""、""2""、""ff""。默认 ""1""。gfnff、gfn-ff、gnff 也映射为 ff。与导入阶段 ingest.xtb_gfn 分开。",各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,auto_core.xtb_filter.max_dihedral_deg,数值，度,60.0,60.0,允许的二面角偏离共面上限。超限淘汰该候选。终检阈值在 final 单独指定。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,manual_core.xtb_filter.max_dihedral_deg,数值，度,60.0,60.0,允许的二面角偏离共面上限。超限淘汰该候选。终检阈值在 final 单独指定。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,assembly.xtb_filter.max_dihedral_deg,数值，度,60.0,60.0,允许的二面角偏离共面上限。超限淘汰该候选。终检阈值在 final 单独指定。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,auto_core.xtb_filter.timeout_sec,数值，秒,600.0,600.0,每次 xTB 调用的超时，建议正数。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,manual_core.xtb_filter.timeout_sec,数值，秒,600.0,600.0,每次 xTB 调用的超时，建议正数。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,assembly.xtb_filter.timeout_sec,数值，秒,600.0,600.0,每次 xTB 调用的超时，建议正数。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,final.ez_xtb.timeout_sec,数值，秒,600.0,600.0,每次 xTB 调用的超时，建议正数。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,auto_core.xtb_filter.require_xtb,布尔,true,true,当前版本接受此键，但开启逐步过滤就会检查 xTB 是否可用，设成 false 也不会自动退回力场。想禁用时设 enabled=false。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,manual_core.xtb_filter.require_xtb,布尔,true,true,当前版本接受此键，但开启逐步过滤就会检查 xTB 是否可用，设成 false 也不会自动退回力场。想禁用时设 enabled=false。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,assembly.xtb_filter.require_xtb,布尔,true,true,当前版本接受此键，但开启逐步过滤就会检查 xTB 是否可用，设成 false 也不会自动退回力场。想禁用时设 enabled=false。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+11 xTB 优化与二面角过滤,final.ez_xtb.require_xtb,布尔,true,true,当前版本接受此键，但开启逐步过滤就会检查 xTB 是否可用，设成 false 也不会自动退回力场。想禁用时设 enabled=false。,各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。
+12 评分、拒绝条件与几何松弛,final.assess.allowed_elements,元素字符串数组,H、C、N、O、S、F、Cl、Br、I、P、B、Si,H、C、N、O、S、F、Cl、Br、I、P、B、Si,允许的元素全集，包括显式 H。结构中含有未列元素会被拒绝。该列表与导入时识别连接位点的 site_elements 分开。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.allow_radicals,布尔,false,false,是否允许自由基。false 时检测到自由基即拒绝。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.allow_charges,布尔,false,false,是否允许原子带形式电荷。false 时即使分子总电荷为零，含带电原子的结构也会被拒绝。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.max_abs_charge,整数,0,0,允许电荷时同时限制分子总电荷和每个原子的形式电荷绝对值。若允许 ±1，需同时设 allow_charges=true 和 max_abs_charge=1。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.vdw_scale_clash,数值,0.82,0.82,普通非键合原子对的距离除以范德华半径和，小于此比值计为碰撞。排除拓扑距离不超过两键的原子对。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.vdw_scale_severe,数值,0.7,0.7,严重碰撞的距离比阈值，适用于纳入统计的原子对。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.vdw_scale_14,数值,0.78,0.78,对间隔三条化学键的 1–4 原子对使用此普通碰撞阈值。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.include_h_contacts,布尔,false,false,碰撞统计是否包括氢原子。false 只看重原子。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.max_clashes,整数,6,6,普通碰撞数超过此值添加提示，并影响位阻分。该提示本身不会直接拒绝结构。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.max_severe_clashes,整数,0,0,严重碰撞数超过此值直接拒绝，0 表示不能有严重碰撞。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.aromatic_ring_rmsd_max,数值，Å,0.12,0.12,芳环和稠合芳环系的最大拟合平面 RMSD 超限时发出重要警告。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.plane_tolerance,数值，Å,0.25,0.25,统计重原子到整分子拟合平面的距离不超过该值的比例 plane_fraction。只做统计，不直接参与打分或拒绝。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.double_planarity_max,数值，度,10.0,10.0,检查参与双键且有三个相邻原子的碳，其局部三键角之和与 360° 的最大偏差。超出时发出重要警告。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.junction_dihedral_max,数值，度,75.0,75.0,适用的芳环连接二面角警告阈值。用于评估。要在拼接时直接淘汰，使用已启用过滤器的 max_dihedral_deg。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.min_pi_fraction,数值，0 至 1,0.0,0.0,最大连续 π 子图原子数占全部重原子的比例下限。低于下限发出重要警告，0 不设下限。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.min_pi_atoms,非负整数,0,0,最大连续 π 子图原子数下限，低于下限发出重要警告，0 不设下限。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.max_sascore,数值,6.5,6.5,SA 分数可用时，超过此值发出高合成难度警告并影响评分。建议不超过 reject_sascore。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.reject_sascore,数值,8.5,8.5,SA 分数可用时，超过此值直接拒绝。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.max_undefined_stereo,整数,0,0,未定义立体中心及相关双键计数上限。超出会提示并影响合成分。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.max_small_rings,整数,0,0,三元环和四元环计数上限。超出会提示并影响合成分。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.use_pains,布尔,true,true,启用 PAINS 结构匹配。命中时记录重要警告并扣分。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.use_brenk,布尔,true,true,启用 Brenk 结构匹配。命中时记录重要警告并扣分。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.weights,数值对象,见第 13 节,见第 13 节,总分的四项相对权重，完整键名见下表。写入对象会整体替换默认对象。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.pass_score,数值,0.62,0.62,没有硬失败且无重要警告、总分达到此阈值才判为 pass。分数范围为 0 到 1。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.warn_score,数值,0.45,0.45,当前版本只把它写进阈值记录，不参与 pass、warn、reject 判定。调高此项不会删除低分分子。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.relax,布尔,false,true,在评估时做力场几何松弛。若未收敛或双键立体翻转则保留原坐标并记录 RELAX_FAILED。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.relax_max_iters,整数,300,1200,松弛时的最大迭代次数，relax=true 时至少 1。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+12 评分、拒绝条件与几何松弛,final.assess.relax_radius,数值，Å,6.0,100,离所有新键端点都超过该半径的原子固定。启用时不能为负。示例设置 100 Å，涵盖示例分子的所有原子。,状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。
+13 评分权重,final.assess.weights.validity,数值,0.3,0.3,化学有效性分量的权重。,只使用这四项。程序对正权重归一化。自定义对象中漏掉的项按 0 处理，非正值也按 0 处理。如果四项均不可用，则改为四项等权。建议每次写齐。
+13 评分权重,final.assess.weights.steric,数值,0.25,0.25,位阻和原子碰撞分量的权重。,只使用这四项。程序对正权重归一化。自定义对象中漏掉的项按 0 处理，非正值也按 0 处理。如果四项均不可用，则改为四项等权。建议每次写齐。
+13 评分权重,final.assess.weights.planarity,数值,0.2,0.2,芳环及连接平面性分量的权重。,只使用这四项。程序对正权重归一化。自定义对象中漏掉的项按 0 处理，非正值也按 0 处理。如果四项均不可用，则改为四项等权。建议每次写齐。
+13 评分权重,final.assess.weights.synth,数值,0.25,0.25,合成难度、结构警告等分量的权重。,只使用这四项。程序对正权重归一化。自定义对象中漏掉的项按 0 处理，非正值也按 0 处理。如果四项均不可用，则改为四项等权。建议每次写齐。
 14 导出文件和跨运行去重,output.csv,路径或 null,null,"""runs/double_demo/products.csv""",导出终产物表，含结构、评分及来源信息。未设置或为 null 时跳过。,合并文件和按结构去重可以独立设置。合并前核验条数见 verified_records，等价记录数见 redundant_records，最终条数见 products。
 14 导出文件和跨运行去重,output.sdf,路径或 null,null,"""runs/double_demo/products.sdf""",导出终产物的三维坐标和属性。未设置或为 null 时跳过。,合并文件和按结构去重可以独立设置。合并前核验条数见 verified_records，等价记录数见 redundant_records，最终条数见 products。
 14 导出文件和跨运行去重,output.png,路径或 null,null,null,导出二维结构预览图，每个导出分组最多取前 12 条。未设置或为 null 时跳过。,合并文件和按结构去重可以独立设置。合并前核验条数见 verified_records，等价记录数见 redundant_records，最终条数见 products。
@@ -193,30 +208,53 @@
 14 导出文件和跨运行去重,output.merge_runs,布尔,false,true,true 将本批所有运行合在一组文件里。false 且多次运行时，CSV、SDF、PNG 文件名加上运行编号。汇总始终一份。,合并文件和按结构去重可以独立设置。合并前核验条数见 verified_records，等价记录数见 redundant_records，最终条数见 products。
 14 导出文件和跨运行去重,output.unique_structures,布尔,false,true,回放通过后在整批结果中按 InChIKey 去重，缺失时按规范 SMILES，保留排名较优的记录。不会删除数据库中的其他路径。,合并文件和按结构去重可以独立设置。合并前核验条数见 verified_records，等价记录数见 redundant_records，最终条数见 products。
 15 说明文本与注释,description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,ingest.description,字符串,省略,未写,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,auto_core.description,字符串,省略,未写,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,auto_core.ff_filter.description,字符串,省略,未写,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,auto_core.xtb_filter.description,字符串,省略,未写,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.description,字符串,省略,未写,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.core.description,字符串,省略,未写,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.splice.description,字符串,省略,未写,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.assess.description,字符串,省略,未写,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.ff_filter.description,字符串,省略,未写,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.xtb_filter.description,字符串,省略,未写,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.core_ff_filter.description,字符串,省略,未写,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.core_xtb_filter.description,字符串,省略,未写,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,output.description,字符串,省略,未写,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,ingest.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,auto_core.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,manual_core.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,assembly.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,final.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,output.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,auto_core.splice.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,manual_core.splice.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,assembly.splice.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,auto_core.ff_filter.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,manual_core.ff_filter.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,assembly.ff_filter.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,auto_core.xtb_filter.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,manual_core.xtb_filter.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,assembly.xtb_filter.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,final.ez_ff.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,final.ez_xtb.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,final.assess.description,字符串,省略,顶层已写说明,供人阅读的说明，运行器忽略。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
 15 说明文本与注释,_comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,ingest._comment,字符串,省略,未写,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,auto_core._comment,字符串,省略,未写,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,auto_core.ff_filter._comment,字符串,省略,未写,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,auto_core.xtb_filter._comment,字符串,省略,未写,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly._comment,字符串,省略,未写,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.core._comment,字符串,省略,未写,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.splice._comment,字符串,省略,未写,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.assess._comment,字符串,省略,未写,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.ff_filter._comment,字符串,省略,未写,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.xtb_filter._comment,字符串,省略,未写,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.core_ff_filter._comment,字符串,省略,未写,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,assembly.core_xtb_filter._comment,字符串,省略,未写,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
-15 说明文本与注释,output._comment,字符串,省略,未写,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,ingest._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,auto_core._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,manual_core._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,assembly._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,final._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,output._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,auto_core.splice._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,manual_core.splice._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,assembly.splice._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,auto_core.ff_filter._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,manual_core.ff_filter._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,assembly.ff_filter._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,auto_core.xtb_filter._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,manual_core.xtb_filter._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,assembly.xtb_filter._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,final.ez_ff._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,final.ez_xtb._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+15 说明文本与注释,final.assess._comment,字符串,省略,未用,可选的行内说明字段，运行器忽略。不要使用 // 或块注释。,这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。
+16 终产物枚举、复核与入库,final.enumerate_ez,布尔,true,true,枚举终产物中可区分、尚未定义的非环双键 E/Z。保留已指定的立体信息。,完整分子才进入此段。保留既有 E/Z。新赋值的几何优化、终态二面角硬阈值、力场松弛相互独立。终态硬阈值省略时不复用核心或臂的阈值。
+16 终产物枚举、复核与入库,final.max_stereoisomers,正整数,16,32,每条装配路径最多尝试的原始 E/Z 赋值数，去重前计数。检查汇总的 stereo_truncated。,完整分子才进入此段。保留既有 E/Z。新赋值的几何优化、终态二面角硬阈值、力场松弛相互独立。终态硬阈值省略时不复用核心或臂的阈值。
+16 终产物枚举、复核与入库,final.ez_ff,对象,关闭,关闭,有新 E/Z 赋值时用力场重新优化。与 ez_xtb 互斥，见第 10 节。,完整分子才进入此段。保留既有 E/Z。新赋值的几何优化、终态二面角硬阈值、力场松弛相互独立。终态硬阈值省略时不复用核心或臂的阈值。
+16 终产物枚举、复核与入库,final.ez_xtb,对象,关闭,关闭,有新 E/Z 赋值时用 xTB 重新优化。与 ez_ff 互斥，见第 11 节。,完整分子才进入此段。保留既有 E/Z。新赋值的几何优化、终态二面角硬阈值、力场松弛相互独立。终态硬阈值省略时不复用核心或臂的阈值。
+16 终产物枚举、复核与入库,final.max_conformers_per_product,正整数,4,4,同批内同一结构最多评估的候选路径或构象数，从中择优。检查 conformer_truncated。,完整分子才进入此段。保留既有 E/Z。新赋值的几何优化、终态二面角硬阈值、力场松弛相互独立。终态硬阈值省略时不复用核心或臂的阈值。
+16 终产物枚举、复核与入库,final.dedupe_against_db,布尔,true,false,true 跳过产物库中已有的合格结构。重复实验可设 false，再由 output.unique_structures 合并本次导出。,完整分子才进入此段。保留既有 E/Z。新赋值的几何优化、终态二面角硬阈值、力场松弛相互独立。终态硬阈值省略时不复用核心或臂的阈值。
+16 终产物枚举、复核与入库,final.assess,对象,见结构评估,见结构评估,结构评分、警告和拒绝条件及松弛设置。,完整分子才进入此段。保留既有 E/Z。新赋值的几何优化、终态二面角硬阈值、力场松弛相互独立。终态硬阈值省略时不复用核心或臂的阈值。
+16 终产物枚举、复核与入库,final.core_max_dihedral_deg,数值或 null,null,null,用最终坐标复核核心内部连接的二面角。0 到 180 度，null 关闭。,完整分子才进入此段。保留既有 E/Z。新赋值的几何优化、终态二面角硬阈值、力场松弛相互独立。终态硬阈值省略时不复用核心或臂的阈值。
+16 终产物枚举、复核与入库,final.arm_max_dihedral_deg,数值或 null,null,null,用最终坐标复核各臂连接的二面角。0 到 180 度，null 关闭。,完整分子才进入此段。保留既有 E/Z。新赋值的几何优化、终态二面角硬阈值、力场松弛相互独立。终态硬阈值省略时不复用核心或臂的阈值。
+16 终产物枚举、复核与入库,final.verify_3d_c2,布尔,false,true,再检查最终重原子坐标在绕轴旋转 180° 后能否近似重合并交换两臂。要求 assembly.symmetric=true。当前最多尝试 64 个二阶映射。,完整分子才进入此段。保留既有 E/Z。新赋值的几何优化、终态二面角硬阈值、力场松弛相互独立。终态硬阈值省略时不复用核心或臂的阈值。
+16 终产物枚举、复核与入库,final.c2_3d_tolerance,数值，Å,0.5,0.5,上述检查允许的最小拟合 RMSD 上限。启用时必须大于 0。阈值越小筛选越严格。,完整分子才进入此段。保留既有 E/Z。新赋值的几何优化、终态二面角硬阈值、力场松弛相互独立。终态硬阈值省略时不复用核心或臂的阈值。
+16 终产物枚举、复核与入库,final.max_products,正整数或 null,null,null,每次运行保留的非拒绝终产物上限，合并多个核心前生效。null 不限。,完整分子才进入此段。保留既有 E/Z。新赋值的几何优化、终态二面角硬阈值、力场松弛相互独立。终态硬阈值省略时不复用核心或臂的阈值。
+16 终产物枚举、复核与入库,final.store_rejected,布尔,false,false,保留评分为 reject 的终产物到数据库。控制文件的导出仍仅含 pass 与 warn，较早被淘汰的分支不会因此保存。,完整分子才进入此段。保留既有 E/Z。新赋值的几何优化、终态二面角硬阈值、力场松弛相互独立。终态硬阈值省略时不复用核心或臂的阈值。

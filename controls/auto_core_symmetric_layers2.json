@@ -4,13 +4,18 @@
   "db": "runs/control_auto_core/auto_core_l2.db",
   "clean": true,
   "fragments": "all",
-  "auto_core": {"types": ["single", "double"], "max_per_type": 1},
+  "auto_core": {
+    "types": ["single", "double"],
+    "max_per_type": 1
+  },
   "assembly": {
     "layers": 2,
     "symmetric": true,
     "n_workers": 8,
-    "max_states_per_layer": 300,
-    "max_products": 500,
-    "dedupe_against_db": false
+    "max_states_per_layer": 300
+  },
+  "final": {
+    "dedupe_against_db": false,
+    "max_products": 500
   }
 }

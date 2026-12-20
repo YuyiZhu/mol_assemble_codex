@@ -13,8 +13,10 @@
     "layers": 2,
     "symmetric": true,
     "n_workers": 4,
-    "max_states_per_layer": 120,
-    "max_products": 200,
-    "dedupe_against_db": false
+    "max_states_per_layer": 120
+  },
+  "final": {
+    "dedupe_against_db": false,
+    "max_products": 200
   }
 }

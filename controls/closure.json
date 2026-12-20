@@ -11,48 +11,28 @@
     "workers": 2,
     "strict": true
   },
+  "manual_core": {
+    "units": ["hub", "hub", "hub"],
+    "edges": [
+      {
+        "a": [0, 0],
+        "b": [1, 1]
+      },
+      {
+        "a": [1, 0],
+        "b": [2, 1]
+      },
+      {
+        "a": [2, 0],
+        "b": [0, 1]
+      }
+    ]
+  },
   "assembly": {
     "layers": 0,
-    "core": {
-      "units": [
-        "hub",
-        "hub",
-        "hub"
-      ],
-      "edges": [
-        {
-          "a": [
-            0,
-            0
-          ],
-          "b": [
-            1,
-            1
-          ]
-        },
-        {
-          "a": [
-            1,
-            0
-          ],
-          "b": [
-            2,
-            1
-          ]
-        },
-        {
-          "a": [
-            2,
-            0
-          ],
-          "b": [
-            0,
-            1
-          ]
-        }
-      ]
-    },
-    "n_workers": 2,
+    "n_workers": 2
+  },
+  "final": {
     "dedupe_against_db": false
   },
   "output": {

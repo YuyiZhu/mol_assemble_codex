@@ -14,7 +14,7 @@ from __future__ import annotations
 import csv
 import json
 import logging
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterable, Iterator, Sequence
 
@@ -195,6 +195,7 @@ def build_core(
                 "units": units,
                 "joins": [list(j) for j in joins],
                 "join_bond_type": int(core.join_bond_type or 0),
+                "splice": asdict(splice_config or SpliceConfig()),
                 "open_sites": [[s.atom_idx, s.h_idx, s.side] for s in open_sites],
                 "join_junction": _junction_to_dict(junction) if junction else None,
             },
@@ -396,7 +397,8 @@ def _restore_core(seed, library, splice_config=None):
 
     # Ordinary seed.open_sites contains resolved atom/H indices, not site ordinals.
     spec = core_spec_from_dict({**seed, "open_sites": None})
-    built = build_core(spec, library, splice_config or splice_config_from_dict(seed.get("splice")))
+    core_splice = splice_config_from_dict(seed["splice"]) if "splice" in seed else splice_config
+    built = build_core(spec, library, core_splice)
     if built.ok and (seed.get("double_stereo") or seed.get("reset_double_stereo")):
         built.mol = stereo.replay(built.mol, json.dumps(seed))
         built.molblock = chem.mol_to_molblock(built.mol)

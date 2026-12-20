@@ -11,29 +11,22 @@
     "workers": 2,
     "strict": true
   },
+  "manual_core": {
+    "units": ["aryl_br", "aryl_b"],
+    "edges": [
+      {
+        "kind": "reaction",
+        "template": "aryl_halide_boronic_acid",
+        "a": [0, 0],
+        "b": [1, 0]
+      }
+    ]
+  },
   "assembly": {
     "layers": 0,
-    "core": {
-      "units": [
-        "aryl_br",
-        "aryl_b"
-      ],
-      "edges": [
-        {
-          "kind": "reaction",
-          "template": "aryl_halide_boronic_acid",
-          "a": [
-            0,
-            0
-          ],
-          "b": [
-            1,
-            0
-          ]
-        }
-      ]
-    },
-    "n_workers": 2,
+    "n_workers": 2
+  },
+  "final": {
     "dedupe_against_db": false
   },
   "output": {

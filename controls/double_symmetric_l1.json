@@ -14,16 +14,15 @@
     "strict": true
   },
   "auto_core": {
-    "types": [
-      "double"
-    ],
+    "types": ["double"],
     "join_bond_type": 2,
     "open_bond_type": 2,
     "opposite_units": true,
     "max_per_type": "all",
     "all_sites": true,
     "dedupe_cores": true,
-    "dedupe_site_pairs": true
+    "dedupe_site_pairs": true,
+    "prefer_c2": true
   },
   "assembly": {
     "symmetric": true,
@@ -38,17 +37,19 @@
           "bond_order": 2
         }
       ]
-    },
-    "enumerate_ez": true,
-    "max_stereoisomers": 32,
-    "verify_3d_c2": true,
-    "c2_3d_tolerance": 0.5,
+    }
+  },
+  "final": {
     "assess": {
       "relax": true,
       "relax_max_iters": 1200,
       "relax_radius": 100
     },
-    "dedupe_against_db": false
+    "c2_3d_tolerance": 0.5,
+    "dedupe_against_db": false,
+    "enumerate_ez": true,
+    "max_stereoisomers": 32,
+    "verify_3d_c2": true
   },
   "output": {
     "merge_runs": true,

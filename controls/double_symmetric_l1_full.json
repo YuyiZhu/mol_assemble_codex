@@ -29,23 +29,28 @@
     "xtb_extra_args": [],
     "require_xtb": false
   },
+  "run_id": "",
   "auto_core": {
-    "_comment": "double 用同一片段的两个副本构建核心。join_bond_type 为 2 时只接双键，旧开关 double_bond_only 保持 false 即可。核心 E/Z 单独枚举。开启 xtb_filter 可分别优化各构型，之后再用 open_bond_type 筛选开放位点。对称设置继承 assembly.symmetric。",
+    "_comment": "仅负责核心。double 用同一片段的两个副本。内部键由 join_bond_type 指定，开放位点由 open_bond_type 筛选。每个核心 E/Z 构型独立选点。",
     "types": ["double"],
     "join_bond_type": 2,
     "double_bond_only": false,
-    "open_bond_type": 2,
-    "opposite_units": true,
-    "all_sites": true,
+    "splice": {
+      "_comment": "仅控制核心内部拼接。核心键级只在 join_bond_type 设置。",
+      "target_bond_length": 1.54,
+      "allow_unsaturated_2h_as_1h": true,
+      "sanitize": true,
+      "torsion_samples": 24,
+      "aromatic_planarity_weight": 0.08,
+      "sample_select": "geometry"
+    },
     "dedupe_cores": true,
-    "dedupe_site_pairs": true,
     "enumerate_ez": true,
     "max_stereoisomers": 32,
     "preserve_assigned_stereo": true,
-    "initial_clash_scale": 0.50,
-    "max_per_type": "all",
-    "pick_mode": "best",
-    "pick_seed": 0,
+    "initial_clash_scale": 0.5,
+    "include_h_contacts": false,
+    "max_severe_clashes": 0,
     "ff_filter": {
       "enabled": false,
       "ff": "MMFF",
@@ -59,15 +64,20 @@
       "max_dihedral_deg": 60.0,
       "timeout_sec": 600.0,
       "require_xtb": true
-    }
+    },
+    "open_bond_type": 2,
+    "opposite_units": true,
+    "dedupe_site_pairs": true,
+    "prefer_c2": true,
+    "all_sites": true,
+    "max_per_type": "all",
+    "pick_mode": "best",
+    "pick_seed": 0
   },
   "assembly": {
-    "_comment": "layers 是每条臂的层数。fragment_ids 为 null 时从所有已导入片段选臂。多核心任务留空 run_id。每一步的 ff_filter 和 xtb_filter 最多开启一种。",
-    "run_id": "",
+    "_comment": "仅控制双臂生长。layers 为每臂层数，fragment_ids 为 null 时从本批全部片段选臂。臂的 ff_filter 和 xtb_filter 最多开启一种。",
     "symmetric": true,
     "layers": 1,
-    "verify_3d_c2": true,
-    "c2_3d_tolerance": 0.5,
     "fragment_ids": null,
     "min_inner_sites": 2,
     "allow_terminal_monotopic": true,
@@ -75,20 +85,17 @@
     "roles": {},
     "layer_rules": {
       "both": [
-        {"bond_order": 2, "conjugated": false}
+        {
+          "bond_order": 2,
+          "conjugated": false
+        }
       ]
     },
-    "enumerate_ez": true,
-    "max_stereoisomers": 32,
-    "max_conformers_per_product": 4,
     "sampling_strategy": "stratified",
-    "max_products": null,
     "max_splice_jobs": null,
     "max_states_per_layer": null,
-    "dedupe_against_db": false,
     "assess_intermediates": false,
     "store_intermediates": true,
-    "store_rejected": false,
     "n_workers": 2,
     "chunk_size": 64,
     "splice": {
@@ -114,7 +121,26 @@
       "max_dihedral_deg": 60.0,
       "timeout_sec": 600.0,
       "require_xtb": true
+    }
+  },
+  "final": {
+    "_comment": "仅处理完整产物。ez_ff 和 ez_xtb 最多开启一种，仅在有新 E/Z 赋值时优化。两个二面角硬阈值为 null 时不筛选。",
+    "enumerate_ez": true,
+    "max_stereoisomers": 32,
+    "ez_ff": {
+      "enabled": false,
+      "ff": "MMFF",
+      "max_iters": 500
     },
+    "ez_xtb": {
+      "enabled": false,
+      "xtb_bin": "xtb",
+      "gfn": "2",
+      "timeout_sec": 600.0,
+      "require_xtb": true
+    },
+    "max_conformers_per_product": 4,
+    "dedupe_against_db": false,
     "assess": {
       "_comment": "长度和半径单位为 Å，角度单位为度。warn_score 只记录阈值。relax 控制最终评估时的力场松弛。",
       "allowed_elements": ["H", "C", "N", "O", "S", "F", "Cl", "Br", "I", "P", "B", "Si"],
@@ -140,9 +166,9 @@
       "use_pains": true,
       "use_brenk": true,
       "weights": {
-        "validity": 0.30,
+        "validity": 0.3,
         "steric": 0.25,
-        "planarity": 0.20,
+        "planarity": 0.2,
         "synth": 0.25
       },
       "pass_score": 0.62,
@@ -150,7 +176,13 @@
       "relax": true,
       "relax_max_iters": 1200,
       "relax_radius": 100.0
-    }
+    },
+    "core_max_dihedral_deg": null,
+    "arm_max_dihedral_deg": null,
+    "verify_3d_c2": true,
+    "c2_3d_tolerance": 0.5,
+    "max_products": null,
+    "store_rejected": false
   },
   "output": {
     "_comment": "合并导出并按分子身份去重。任一导出路径改成 null 即停用该文件。PNG 最多预览 12 个结构。",

@@ -9,7 +9,8 @@ from rdkit import Chem
 from rdkit.Chem import rdCIPLabeler, rdDetermineBonds, rdMolTransforms
 
 from . import assess, chem, prep, provenance, sampling, stereo
-from .config import AssemblyConfig, CoreSpec
+from .config import (AssessConfig, CoreSpec, ff_filter_config_from_dict, splice_config_from_dict,
+                     xtb_filter_config_from_dict)
 from .models import OpenSite
 
 
@@ -68,46 +69,53 @@ def with_open_sites(seed, spec):
 class CorePreparation:
     """Run-level work shared by all site pairs, layer counts and worker processes."""
 
-    def __init__(self, config: AssemblyConfig, options: dict, stats: dict, skipped: list):
-        self.cfg = config
+    def __init__(self, options: dict, stats: dict, skipped: list):
+        self.splice = splice_config_from_dict(options.get("splice"))
+        self.xtb = xtb_filter_config_from_dict(options.get("xtb_filter"))
+        self.ff = ff_filter_config_from_dict(options.get("ff_filter"))
+        self.prefer_c2 = options.get("prefer_c2", False)
         self.enabled = options.get("enumerate_ez", True)
         self.limit = options.get("max_stereoisomers", 32)
         self.reset = self.enabled and not options.get("preserve_assigned_stereo", True)
         # A raw splice can contain close contacts which disappear after relaxation.
-        self.contacts = replace(config.assess, vdw_scale_severe=options.get("initial_clash_scale", 0.5))
+        self.contacts = AssessConfig(
+            vdw_scale_severe=options.get("initial_clash_scale", 0.5),
+            include_h_contacts=options.get("include_h_contacts", False),
+            max_severe_clashes=options.get("max_severe_clashes", 0),
+        )
         self.stats = stats
         self.skipped = skipped
         self.seeds: dict[str, provenance.CoreBuildResult] = {}
         stats.update(enumerate_ez=self.enabled, max_stereoisomers=self.limit,
                      preserve_assigned_stereo=options.get("preserve_assigned_stereo", True),
                      initial_clash_scale=self.contacts.vdw_scale_severe,
+                     include_h_contacts=self.contacts.include_h_contacts,
+                     max_severe_clashes=self.contacts.max_severe_clashes, prefer_c2=self.prefer_c2,
                      dedupe_site_pairs=options.get("dedupe_site_pairs", True),
                      raw_site_pairs=0, equivalent_site_pairs_removed=0,
                      structures=0, variants=0, accepted=0, rejected=0, site_pairs=0, selected=0,
                      stereo_truncated=False, truncated_cores=[], optimizations={})
-        if config.core_xtb_filter.enabled and not prep.xtb_available(config.core_xtb_filter.xtb_bin):
-            raise ValueError(f"xTB 不可用：{config.core_xtb_filter.xtb_bin}")
+        if self.xtb.enabled and not prep.xtb_available(self.xtb.xtb_bin):
+            raise ValueError(f"xTB 不可用：{self.xtb.xtb_bin}")
 
     def _samples(self, base, seed, variant, library):
         junction = seed.join_junction
-        cfg = self.cfg
         # Never compare E to Z by energy. Only compare torsions within one assignment.
-        if (not junction or cfg.splice.sample_select != "energy"
-                or not (cfg.core_xtb_filter.enabled or cfg.core_ff_filter.enabled)
+        if (not junction or self.splice.sample_select != "energy"
+                or not (self.xtb.enabled or self.ff.enabled)
                 or any({a, b} == {junction.parent_atom, junction.fragment_atom}
                        for _, a, b, _, _ in variant.recipe)):
             yield 0.0, variant.mol
             return
         angles = ([0.0, math.pi] if junction.bond_type == 2
-                  else sampling.torsion_angles(cfg.splice.torsion_samples))
+                  else sampling.torsion_angles(self.splice.torsion_samples))
         for angle in angles:
-            trial = provenance.build_core(base, library, cfg.splice, torsion_angle=angle, defer_open_sites=True)
+            trial = provenance.build_core(base, library, self.splice, torsion_angle=angle, defer_open_sites=True)
             if trial.ok:
                 mol = stereo.clear_alkene_assignments(trial.mol) if self.reset else trial.mol
                 yield angle, stereo.set_orientations(mol, variant.recipe)
 
     def _optimize(self, base, seed, variant, library):
-        cfg = self.cfg
         candidates = []
         errors = []
         for angle, mol in self._samples(base, seed, variant, library):
@@ -118,10 +126,10 @@ class CorePreparation:
             candidates.append(sampling.SampleCandidate(angle, Chem.Mol(mol), seed.join_junction))
         if not candidates:
             raise ValueError(errors[0] if errors else "无法构建初始构象")
-        if not (cfg.core_ff_filter.enabled or cfg.core_xtb_filter.enabled):
+        if not (self.ff.enabled or self.xtb.enabled):
             return candidates[0].mol, {}
         selected = sampling.select_best_sample(
-            candidates, xtb_filter=cfg.core_xtb_filter, ff_filter=cfg.core_ff_filter,
+            candidates, xtb_filter=self.xtb, ff_filter=self.ff,
             counters=self.stats["optimizations"], errors=errors,
             validate_optimized=lambda mol: check_optimization(variant.mol, mol),
         )

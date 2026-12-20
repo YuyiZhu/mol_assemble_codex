@@ -36,11 +36,11 @@ tr:hover td{background:#f2f7fa!important}
 @media print{header{padding:0}.bar,nav{display:none}.container{display:block;padding:0}.group table,table{min-width:0!important;table-layout:fixed;font-size:9pt}.scroll,pre{overflow:visible}pre code{color:var(--ink);white-space:pre-wrap}th,td{padding:5px}tr{break-inside:avoid}h2{break-after:avoid}html{font-size:10pt}}
 </style></head>
 <body>
-<header><span>MOLASSEMBLY　/　v0.3</span><h1>MolAssembly 0.3 控制文件参数手册</h1></header><div class="bar"><div class="controls"><input type="search" aria-label="搜索参数" placeholder="搜索完整路径、参数名或说明，如 open_sites、双键、评分"><button type="button">清空</button><output aria-live="polite">161 / 161 行</output></div></div><div class="container"><nav aria-label="章节目录"><div id="quick"><a href="#guide">使用方法</a>　<a href="#cores">核心和开放位点</a></div><ol>
+<header><span>MOLASSEMBLY　/　v0.3</span><h1>MolAssembly 0.3 控制文件参数手册</h1></header><div class="bar"><div class="controls"><input type="search" aria-label="搜索参数" placeholder="搜索完整路径、参数名或说明，如 open_sites、双键、评分"><button type="button">清空</button><output aria-live="polite">169 / 169 行</output></div></div><div class="container"><nav aria-label="章节目录"><div id="quick"><a href="#guide">使用方法</a>　<a href="#cores">核心和开放位点</a></div><ol>
 <li><a href="#p1">顶层与文件路径</a></li>
 <li><a href="#p2">片段导入与位点识别</a></li>
 <li><a href="#p3">自动选择核心</a></li>
-<li><a href="#p4">组装、对称性与搜索范围</a></li>
+<li><a href="#p4">双臂拓展与搜索范围</a></li>
 <li><a href="#p5">手动指定核心</a></li>
 <li><a href="#p6">显式连接图中的每一条边</a></li>
 <li><a href="#p7">按臂指定层规则</a></li>
@@ -52,9 +52,9 @@ tr:hover td{background:#f2f7fa!important}
 <li><a href="#p13">评分权重</a></li>
 <li><a href="#p14">导出文件和跨运行去重</a></li>
 <li><a href="#p15">说明文本与注释</a></li>
-</ol><a href="https://github.com/YuyiZhu/mol_assemble_codex/blob/main/controls/parameters.csv">完整路径表 CSV</a></nav><main><p id="empty" hidden>没有找到匹配字段。可尝试搜索 bond、core 或 开放位点。</p><section id="guide">
-<p><a href="https://github.com/YuyiZhu/mol_assemble_codex/blob/main/controls/README.md" rel="noreferrer" target="_blank">快速入门</a> · <a href="https://github.com/YuyiZhu/mol_assemble_codex/blob/main/controls/double_symmetric_l1.json" rel="noreferrer" target="_blank">可运行的 JSON</a> · <a href="https://github.com/YuyiZhu/mol_assemble_codex/blob/main/controls/parameters.csv" rel="noreferrer" target="_blank">完整字段路径 CSV</a> · <a href="https://github.com/YuyiZhu/mol_assemble_codex/blob/main/controls/parameters.md" rel="noreferrer" target="_blank">Markdown 手册</a></p>
-<p>本页列出 <a href="https://github.com/YuyiZhu/mol_assemble_codex/blob/main/scripts/run_assembly_from_control.py" rel="noreferrer" target="_blank">控制文件入口</a> 接受的 15 组参数，包括默认值、可选值、单位、互斥条件和示例。配置采用 UTF-8 JSON。在搜索框中输入字段路径、中文关键词或多个词，按 Esc 清空搜索。</p>
+<li><a href="#p16">终产物枚举、复核与入库</a></li>
+</ol><a href="https://github.com/YuyiZhu/mol_assemble_codex/blob/main/controls/parameters.csv">完整路径表 CSV</a></nav><main><p id="empty" hidden>没有找到匹配字段。可尝试搜索 bond、core 或 开放位点。</p><section id="guide"><p>本页列出 <a href="https://github.com/YuyiZhu/mol_assemble_codex/blob/main/scripts/run_assembly_from_control.py" rel="noreferrer" target="_blank">控制文件入口</a> 接受的 16 组参数，包括默认值、可选值、单位、互斥条件和示例。配置采用 UTF-8 JSON。想按完整路径或关键词检索，可下载 HTML 文件并在浏览器中打开。</p>
+<p><strong>阶段边界</strong>　每段只使用自己的配置和默认值。旧字段移位见 <a href="https://github.com/YuyiZhu/mol_assemble_codex/blob/main/controls/README.md#从旧控制文件迁移" rel="noreferrer" target="_blank">迁移说明</a>。</p>
 <p><strong>如何查表</strong>　把每节的对象路径和字段名连起来，例如 <code>auto_core</code> 下的 <code>open_bond_type</code> 对应 <code>auto_core.open_bond_type</code>。示例值来自 <a href="https://github.com/YuyiZhu/mol_assemble_codex/blob/main/controls/double_symmetric_l1.json" rel="noreferrer" target="_blank">double_symmetric_l1.json</a> 及其默认设置。手动核心一节另用 <code>bridge</code> 演示。过滤器关闭时，其子项仅展示默认值。</p>
 <h2>运行示例</h2>
 <p>在项目根目录执行。示例使用 <a href="https://github.com/YuyiZhu/mol_assemble_codex/blob/main/examples/double_demo.csv" rel="noreferrer" target="_blank">自带的 5 个片段</a> 和 RDKit 力场，无需安装 xTB。</p>
@@ -64,15 +64,15 @@ tr:hover td{background:#f2f7fa!important}
 </code></pre>
 <p><code>--validate-only</code> 只检查 JSON、字段、部分规则、路径冲突和 CSV 表头。实际片段、位点和几何在运行时检查。<code>--quiet</code> 省略逐个产物的打印。<code>--help</code> 查看命令帮助。这些开关都在命令行指定。</p>
 <p>结果写入 <code>runs/double_demo/</code>。先查看 <code>summary.json</code> 中的 <code>runs[].core</code> 和 <code>runs[].stats</code>，再查阅 <code>products.csv</code>、<code>products.sdf</code>。相对路径从运行命令所在目录解析。复跑会向数据库追加记录并更新同名导出文件。</p>
-<p><a id="cores"></a></p>
+<p><a name="cores"></a></p>
 <h2>双单元核心、三条双键和对称延伸</h2>
 <p><code>double</code> 表示核心由两个单元组成，键级 <code>2</code> 表示双键。示例 <code>A=B=B=A</code> 中，两个 B 是同一核心片段的两个副本，两个 A 是相同端基。每侧只延伸一层。</p>
 <div class="scroll"><table>
 <thead>
 <tr>
-<th>想控制的内容</th>
-<th>字段</th>
-<th>示例值</th>
+<th scope="col">想控制的内容</th>
+<th scope="col">字段</th>
+<th scope="col">示例值</th>
 </tr>
 </thead>
 <tbody>
@@ -113,15 +113,13 @@ tr:hover td{background:#f2f7fa!important}
 </tr>
 <tr>
 <td>检查三维 C₂ 对称性</td>
-<td><code>assembly.verify_3d_c2</code> 和 <code>assembly.c2_3d_tolerance</code></td>
+<td><code>final.verify_3d_c2</code> 和 <code>final.c2_3d_tolerance</code></td>
 <td><code>true</code> 和 0.5 Å</td>
 </tr>
 </tbody>
 </table></div>
 <p><strong>核心位点的先后顺序</strong>　先按原片段的 <code>joins</code> 形成核心，删除参与连接的位点，再按合并后的原子和氢索引排序，最后在剩余位点列表中确定 <code>open_sites</code>。两者都从 0 开始计数。更换片段库、位点识别参数或原子顺序后，需要重新核对编号。</p>
-<p><strong>切换成手动核心</strong>　删除顶层 <code>auto_core</code>，再添加 <a href="#p5">assembly.core</a>。例如两个 <code>bridge</code> 单元各取原片段序号为 4 的位点（第 5 个），成键后再取剩余位点列表中序号为 8 和 17 的两项向外延伸。若希望进一步限制端基，可将 <code>assembly.fragment_ids</code> 设为 <code>["cap"]</code>。</p>
-
-
+<p><strong>切换成手动核心</strong>　删除顶层 <code>auto_core</code>，再添加 <a href="#p5">manual_core</a>。例如两个 <code>bridge</code> 单元各取原片段序号为 4 的位点（第 5 个），成键后再取剩余位点列表中序号为 8 和 17 的两项向外延伸。若希望进一步限制端基，可将 <code>assembly.fragment_ids</code> 设为 <code>["cap"]</code>。</p>
 <p>JSON 字符串用双引号，布尔值用小写 true 或 false。表中的“省略”“继承”“自动生成”等是说明文字，不可直接写成配置值。路径中的 [] 表示数组的任一项。对象默认值若写作 {}，具体子字段按下表的默认值解析。</p></section>
 <section id="p1" class="group"><h2>01　顶层与文件路径</h2>
 <p><strong>位置</strong>　顶层对象</p>
@@ -163,7 +161,7 @@ tr:hover td{background:#f2f7fa!important}
 <td>字符串或 ID 数组</td>
 <td><code>"all"</code></td>
 <td><code>"input"</code></td>
-<td>"input" 仅限本次 CSV，包括库中已存在的相同结构。"all" 和 "*" 取整个来源库。也可写 ["bridge","cap"]。显式核心、全局候选和角色引用会追加导入，input 模式要求它们都在本次输入中。</td>
+<td>"input" 仅限本次 CSV，包括库中已存在的相同结构。"all" 和 "*" 取整个来源库。也可写 ["bridge","cap"]。显式 ID 列表限定自动核心范围。额外引用的手动核心、臂与角色会单独导入。input 模式要求所有 ID 都在本次 CSV 中。</td>
 </tr>
 <tr data-fields="clean">
 <td data-field="clean" tabindex="0" title="clean"><code>clean</code></td>
@@ -184,7 +182,7 @@ tr:hover td{background:#f2f7fa!important}
 <td>字符串</td>
 <td><code>""</code></td>
 <td>自动生成</td>
-<td>非空时优先于 assembly.run_id。只允许一个核心和一种层数，编号不可与库中旧记录重复。省略或空串自动生成。</td>
+<td>只在顶层设置。只允许一个核心和一种层数，编号不可与库中旧记录重复。省略或空串自动生成。</td>
 </tr>
 <tr data-fields="ingest">
 <td data-field="ingest" tabindex="0" title="ingest"><code>ingest</code></td>
@@ -198,14 +196,28 @@ tr:hover td{background:#f2f7fa!important}
 <td>布尔或对象</td>
 <td><code>false</code></td>
 <td>启用，见自动核心</td>
-<td>true 采用默认自动筛选。建议写非空对象。false、空对象或省略时需要 assembly.core.units。与非空的手动核心互斥。</td>
+<td>true 采用默认自动筛选。建议写非空对象。false、空对象或省略时需要 manual_core.units。与非空的手动核心互斥。</td>
+</tr>
+<tr data-fields="manual_core">
+<td data-field="manual_core" tabindex="0" title="manual_core"><code>manual_core</code></td>
+<td>对象</td>
+<td>省略</td>
+<td>与自动核心互斥</td>
+<td>按给定单元、连接和开放位点构建核心。</td>
 </tr>
 <tr data-fields="assembly">
 <td data-field="assembly" tabindex="0" title="assembly"><code>assembly</code></td>
 <td>对象</td>
 <td><code>{}</code></td>
 <td>见组装参数</td>
-<td>组装方式、层数、核心、筛选与评分。自动核心模式可依赖默认值。手动模式在这里给出 core。</td>
+<td>双臂的层数、片段、拼接、逐步优化及搜索预算。</td>
+</tr>
+<tr data-fields="final">
+<td data-field="final" tabindex="0" title="final"><code>final</code></td>
+<td>对象</td>
+<td><code>{}</code></td>
+<td>见终产物</td>
+<td>终产物 E/Z、几何复核、评分、入库和限量。</td>
 </tr>
 <tr data-fields="output">
 <td data-field="output" tabindex="0" title="output"><code>output</code></td>
@@ -347,7 +359,7 @@ tr:hover td{background:#f2f7fa!important}
 <td>布尔</td>
 <td><code>true</code></td>
 <td><code>true</code></td>
-<td>true 把末端 =CH₂ 按 1 个有效氢识别，可形成单键。false 排除此类位点。建议和 assembly.splice 中同名项一致。</td>
+<td>true 把末端 =CH₂ 按 1 个有效氢识别，可形成单键。false 排除此类位点。此处只决定导入的位点表，各阶段只能在已有位点上筛选。</td>
 </tr>
 <tr data-fields="ingest.xtb_bin">
 <td data-field="xtb_bin" tabindex="0" title="ingest.xtb_bin"><code>xtb_bin</code></td>
@@ -412,7 +424,7 @@ tr:hover td{background:#f2f7fa!important}
 <td>整数</td>
 <td><code>0</code></td>
 <td><code>2</code></td>
-<td>两个核心单元之间的键级。0 自动且受全局 assembly.splice.bond_type 约束。显式 1 或 2 分别限定单键、双键，构建核心时优先于全局设置。</td>
+<td>两个核心单元之间的键级。0 仅按核心两端有效氢数判断。1 和 2 分别限定单键、双键。</td>
 </tr>
 <tr data-fields="auto_core.double_bond_only">
 <td data-field="double_bond_only" tabindex="0" title="auto_core.double_bond_only"><code>double_bond_only</code></td>
@@ -426,7 +438,7 @@ tr:hover td{background:#f2f7fa!important}
 <td>整数</td>
 <td><code>0</code></td>
 <td><code>2</code></td>
-<td>只筛核心向外的两个开放位点。0 自动，1 单键，2 双键。非零时应与全局键级和第一层规则兼容。</td>
+<td>只筛核心向外的两个开放位点。0 自动，1 单键，2 双键。只在核心阶段选点。接臂时需要能匹配第一层规则。</td>
 </tr>
 <tr data-fields="auto_core.opposite_units">
 <td data-field="opposite_units" tabindex="0" title="auto_core.opposite_units"><code>opposite_units</code></td>
@@ -454,14 +466,14 @@ tr:hover td{background:#f2f7fa!important}
 <td>布尔</td>
 <td><code>true</code></td>
 <td><code>true</code></td>
-<td>在同一核心的同一立体构型内，按同时标记两个位点的分子图去重。E 和 Z 分开处理。开启 assembly.verify_3d_c2 时优先选核心 C₂ 拟合 RMSD 最小者，再按间距从大到小、位点序号从小到大选代表。false 保留等价路径。</td>
+<td>在同一核心的同一立体构型内，按同时标记两个位点的分子图去重。E 和 Z 分开处理。开启 prefer_c2 时优先选核心 C₂ 拟合 RMSD 最小者，再按间距从大到小、位点序号从小到大选代表。false 保留等价路径。</td>
 </tr>
 <tr data-fields="auto_core.enumerate_ez">
 <td data-field="enumerate_ez" tabindex="0" title="auto_core.enumerate_ez"><code>enumerate_ez</code></td>
 <td>布尔</td>
 <td><code>true</code></td>
 <td><code>true</code></td>
-<td>枚举自动核心中可区分、尚未指定的非环双键 E/Z。每个构型单独筛选，开放位点共用优化结果。终产物枚举由 assembly.enumerate_ez 单独控制。</td>
+<td>枚举自动核心中可区分、尚未指定的非环双键 E/Z。每个构型单独筛选，开放位点共用优化结果。终产物枚举由 final.enumerate_ez 单独控制。</td>
 </tr>
 <tr data-fields="auto_core.max_stereoisomers">
 <td data-field="max_stereoisomers" tabindex="0" title="auto_core.max_stereoisomers"><code>max_stereoisomers</code></td>
@@ -482,7 +494,35 @@ tr:hover td{background:#f2f7fa!important}
 <td>数值</td>
 <td><code>0.50</code></td>
 <td><code>0.50</code></td>
-<td>范围 (0, 1]。初始非键距离小于范德华半径之和乘此值时计一次严重碰撞。是否包括氢与允许次数沿用 assembly.assess.include_h_contacts 和 max_severe_clashes。</td>
+<td>范围 (0, 1]。初始非键距离小于范德华半径之和乘此值时计一次严重碰撞。计数规则由当前段内的 include_h_contacts 与 max_severe_clashes 决定。</td>
+</tr>
+<tr data-fields="auto_core.include_h_contacts">
+<td data-field="include_h_contacts" tabindex="0" title="auto_core.include_h_contacts"><code>include_h_contacts</code></td>
+<td>布尔</td>
+<td><code>false</code></td>
+<td><code>false</code></td>
+<td>是否在核心初始严重碰撞检查中纳入氢。</td>
+</tr>
+<tr data-fields="auto_core.max_severe_clashes">
+<td data-field="max_severe_clashes" tabindex="0" title="auto_core.max_severe_clashes"><code>max_severe_clashes</code></td>
+<td>非负整数</td>
+<td><code>0</code></td>
+<td><code>0</code></td>
+<td>核心初始严重碰撞的允许次数，超限则跳过该起始几何。</td>
+</tr>
+<tr data-fields="auto_core.prefer_c2">
+<td data-field="prefer_c2" tabindex="0" title="auto_core.prefer_c2"><code>prefer_c2</code></td>
+<td>布尔</td>
+<td><code>false</code></td>
+<td><code>true</code></td>
+<td>在等价位点对中优先取核心半转 RMSD 较小的代表，不按阈值淘汰。</td>
+</tr>
+<tr data-fields="auto_core.splice">
+<td data-field="splice" tabindex="0" title="auto_core.splice"><code>splice</code></td>
+<td>对象</td>
+<td><code>{}</code></td>
+<td>见拼接几何</td>
+<td>仅控制核心拼接与取向。内部键级单列在 join_bond_type。</td>
 </tr>
 <tr data-fields="auto_core.max_per_type">
 <td data-field="max_per_type" tabindex="0" title="auto_core.max_per_type"><code>max_per_type</code></td>
@@ -505,13 +545,6 @@ tr:hover td{background:#f2f7fa!important}
 <td><code>0</code></td>
 <td>仅 random 使用，与导入嵌入的 seed 无关。</td>
 </tr>
-<tr data-fields="auto_core.symmetric">
-<td data-field="symmetric" tabindex="0" title="auto_core.symmetric"><code>symmetric</code></td>
-<td>布尔</td>
-<td>继承 assembly.symmetric</td>
-<td>继承 true</td>
-<td>控制双臂是否对称生长。显式指定时必须和 assembly.symmetric 一致。即使双臂采用非对称生长，自动核心选择器仍寻找对称开放位点对。</td>
-</tr>
 <tr data-fields="auto_core.ff_filter">
 <td data-field="ff_filter" tabindex="0" title="auto_core.ff_filter"><code>ff_filter</code></td>
 <td>对象</td>
@@ -528,9 +561,9 @@ tr:hover td{background:#f2f7fa!important}
 </tr>
 </tbody>
 </table></div></section>
-<section id="p4" class="group"><h2>04　组装、对称性与搜索范围</h2>
+<section id="p4" class="group"><h2>04　双臂拓展与搜索范围</h2>
 <p><strong>位置</strong>　<code>assembly</code></p>
-<p>分开控制结构对称和空间对称。若只检查分子图，保留 symmetric=true，关闭 verify_3d_c2 即可。若要只做一个确定的核心，请使用下一节的手动模式。</p>
+<p>本段只设置双臂拓展。核心和终产物分别在各自的段内配置。</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -542,13 +575,6 @@ tr:hover td{background:#f2f7fa!important}
 </tr>
 </thead>
 <tbody>
-<tr data-fields="assembly.core">
-<td data-field="core" tabindex="0" title="assembly.core"><code>core</code></td>
-<td>对象</td>
-<td>省略</td>
-<td>自动选择</td>
-<td>手动指定核心单元、内部连接和开放位点。自动核心模式省略此对象。</td>
-</tr>
 <tr data-fields="assembly.layers">
 <td data-field="layers" tabindex="0" title="assembly.layers"><code>layers</code></td>
 <td>非负整数或非空数组</td>
@@ -562,20 +588,6 @@ tr:hover td{background:#f2f7fa!important}
 <td><code>false</code></td>
 <td><code>true</code></td>
 <td>true 要求核心的开放位点等价，左右每层使用相同片段和接入方式，并检查分子图能否交换两臂。双单元核心必须使用相同片段。</td>
-</tr>
-<tr data-fields="assembly.verify_3d_c2">
-<td data-field="verify_3d_c2" tabindex="0" title="assembly.verify_3d_c2"><code>verify_3d_c2</code></td>
-<td>布尔</td>
-<td><code>false</code></td>
-<td><code>true</code></td>
-<td>再检查最终重原子坐标在绕轴旋转 180° 后能否近似重合并交换两臂。要求 symmetric=true。当前最多尝试 64 个二阶映射。</td>
-</tr>
-<tr data-fields="assembly.c2_3d_tolerance">
-<td data-field="c2_3d_tolerance" tabindex="0" title="assembly.c2_3d_tolerance"><code>c2_3d_tolerance</code></td>
-<td>数值，Å</td>
-<td><code>0.5</code></td>
-<td><code>0.5</code></td>
-<td>上述检查允许的最小拟合 RMSD 上限。启用时必须大于 0。阈值越小筛选越严格。</td>
 </tr>
 <tr data-fields="assembly.fragment_ids">
 <td data-field="fragment_ids" tabindex="0" title="assembly.fragment_ids"><code>fragment_ids</code></td>
@@ -619,40 +631,12 @@ tr:hover td{background:#f2f7fa!important}
 <td><code>{"both":[{"bond_order":2}]}</code></td>
 <td>按左右臂和层指定片段、位点、键级或共轭条件。下文列出所有子键。</td>
 </tr>
-<tr data-fields="assembly.enumerate_ez">
-<td data-field="enumerate_ez" tabindex="0" title="assembly.enumerate_ez"><code>enumerate_ez</code></td>
-<td>布尔</td>
-<td><code>true</code></td>
-<td><code>true</code></td>
-<td>枚举终产物中可区分、尚未定义的非环双键 E/Z。保留已指定的立体信息。</td>
-</tr>
-<tr data-fields="assembly.max_stereoisomers">
-<td data-field="max_stereoisomers" tabindex="0" title="assembly.max_stereoisomers"><code>max_stereoisomers</code></td>
-<td>正整数</td>
-<td><code>16</code></td>
-<td><code>32</code></td>
-<td>每条装配路径最多尝试的原始 E/Z 赋值数，去重前计数。检查汇总的 stereo_truncated。</td>
-</tr>
-<tr data-fields="assembly.max_conformers_per_product">
-<td data-field="max_conformers_per_product" tabindex="0" title="assembly.max_conformers_per_product"><code>max_conformers_per_product</code></td>
-<td>正整数</td>
-<td><code>4</code></td>
-<td><code>4</code></td>
-<td>同批内同一结构最多评估的候选路径或构象数，从中择优。检查 conformer_truncated。</td>
-</tr>
 <tr data-fields="assembly.sampling_strategy">
 <td data-field="sampling_strategy" tabindex="0" title="assembly.sampling_strategy"><code>sampling_strategy</code></td>
 <td>字符串</td>
 <td><code>"stratified"</code></td>
 <td><code>"stratified"</code></td>
 <td>"stratified" 在候选分组之间轮转分配机会。"ordered" 遵循枚举次序。有限预算下会影响入选结构。</td>
-</tr>
-<tr data-fields="assembly.max_products">
-<td data-field="max_products" tabindex="0" title="assembly.max_products"><code>max_products</code></td>
-<td>正整数或 null</td>
-<td><code>null</code></td>
-<td><code>null</code></td>
-<td>每次运行保留的非拒绝终产物上限，合并多个核心前生效。null 不限。</td>
 </tr>
 <tr data-fields="assembly.max_splice_jobs">
 <td data-field="max_splice_jobs" tabindex="0" title="assembly.max_splice_jobs"><code>max_splice_jobs</code></td>
@@ -666,28 +650,14 @@ tr:hover td{background:#f2f7fa!important}
 <td>正整数或 null</td>
 <td><code>null</code></td>
 <td><code>null</code></td>
-<td>限制每层保留的中间状态数。null 不限。控制最终产物数用 max_products。</td>
-</tr>
-<tr data-fields="assembly.dedupe_against_db">
-<td data-field="dedupe_against_db" tabindex="0" title="assembly.dedupe_against_db"><code>dedupe_against_db</code></td>
-<td>布尔</td>
-<td><code>true</code></td>
-<td><code>false</code></td>
-<td>true 跳过产物库中已有的合格结构。重复实验可设 false，再由 output.unique_structures 合并本次导出。</td>
+<td>限制每层保留的中间状态数。null 不限。控制最终产物数用 final.max_products。</td>
 </tr>
 <tr data-fields="assembly.assess_intermediates">
 <td data-field="assess_intermediates" tabindex="0" title="assembly.assess_intermediates"><code>assess_intermediates</code></td>
 <td>布尔</td>
 <td><code>false</code></td>
 <td><code>false</code></td>
-<td>是否也对核心和臂中间态评分。终产物始终评分。</td>
-</tr>
-<tr data-fields="assembly.store_rejected">
-<td data-field="store_rejected" tabindex="0" title="assembly.store_rejected"><code>store_rejected</code></td>
-<td>布尔</td>
-<td><code>false</code></td>
-<td><code>false</code></td>
-<td>保留评分为 reject 的终产物到数据库。控制文件的导出仍仅含 pass 与 warn，较早被淘汰的分支不会因此保存。</td>
+<td>为装配树中的核心节点与臂中间态记录独立的默认评分，不使用 final.assess，不参与核心筛选。</td>
 </tr>
 <tr data-fields="assembly.store_intermediates">
 <td data-field="store_intermediates" tabindex="0" title="assembly.store_intermediates"><code>store_intermediates</code></td>
@@ -710,26 +680,12 @@ tr:hover td{background:#f2f7fa!important}
 <td><code>64</code></td>
 <td>每批候选任务的大小。对称模式还按工作线程数和剩余预算缩小批次。</td>
 </tr>
-<tr data-fields="assembly.run_id">
-<td data-field="run_id" tabindex="0" title="assembly.run_id"><code>run_id</code></td>
-<td>字符串</td>
-<td><code>""</code></td>
-<td>自动生成</td>
-<td>单次运行的自定义编号。顶层非空 run_id 优先。多核心、多层数组合请留空或省略。</td>
-</tr>
 <tr data-fields="assembly.splice">
 <td data-field="splice" tabindex="0" title="assembly.splice"><code>splice</code></td>
 <td>对象</td>
 <td>见拼接几何</td>
 <td>见拼接几何</td>
 <td>新键的键级、长度、初始取向采样和化学检查。</td>
-</tr>
-<tr data-fields="assembly.assess">
-<td data-field="assess" tabindex="0" title="assembly.assess"><code>assess</code></td>
-<td>对象</td>
-<td>见结构评估</td>
-<td>见结构评估</td>
-<td>结构评分、警告和拒绝条件及松弛设置。</td>
 </tr>
 <tr data-fields="assembly.ff_filter">
 <td data-field="ff_filter" tabindex="0" title="assembly.ff_filter"><code>ff_filter</code></td>
@@ -745,24 +701,10 @@ tr:hover td{background:#f2f7fa!important}
 <td>关闭</td>
 <td>每次臂拼接后做 xTB 优化和二面角过滤。需要可用的外部程序。</td>
 </tr>
-<tr data-fields="assembly.core_ff_filter">
-<td data-field="core_ff_filter" tabindex="0" title="assembly.core_ff_filter"><code>core_ff_filter</code></td>
-<td>对象</td>
-<td>关闭或继承</td>
-<td>由 auto_core 设为关闭</td>
-<td>显式双单元核心的力场过滤。两种 core 过滤器都省略时沿用臂的对应设置。auto_core 为对象时由该对象的 ff_filter 决定。</td>
-</tr>
-<tr data-fields="assembly.core_xtb_filter">
-<td data-field="core_xtb_filter" tabindex="0" title="assembly.core_xtb_filter"><code>core_xtb_filter</code></td>
-<td>对象</td>
-<td>关闭或继承</td>
-<td>由 auto_core 设为关闭</td>
-<td>显式双单元核心的 xTB 过滤。自动核心对象中的 xtb_filter 优先。显式设置任意一种核心过滤器就取消两项的默认继承。</td>
-</tr>
 </tbody>
 </table></div></section>
 <section id="p5" class="group"><h2>05　手动指定核心</h2>
-<p><strong>位置</strong>　<code>assembly.core</code></p>
+<p><strong>位置</strong>　<code>manual_core</code></p>
 <p>本节示例值取自下文的手动核心配置。units 默认空数组只是内部初值，手动运行必须填写 ID。这里的索引从 0 起，填写位点列表中的序号。原子编号和氢编号不能直接使用。</p>
 <div class="scroll"><table>
 <thead>
@@ -775,54 +717,75 @@ tr:hover td{background:#f2f7fa!important}
 </tr>
 </thead>
 <tbody>
-<tr data-fields="assembly.core.core_id">
-<td data-field="core_id" tabindex="0" title="assembly.core.core_id"><code>core_id</code></td>
+<tr data-fields="manual_core.core_id">
+<td data-field="core_id" tabindex="0" title="manual_core.core_id"><code>core_id</code></td>
 <td>字符串</td>
 <td><code>"core"</code></td>
 <td><code>"fixed-bridge"</code></td>
 <td>核心的可读标签。负责标识来源，具体结构由 units、joins 和指定的键级决定。</td>
 </tr>
-<tr data-fields="assembly.core.units">
-<td data-field="units" tabindex="0" title="assembly.core.units"><code>units</code></td>
+<tr data-fields="manual_core.units">
+<td data-field="units" tabindex="0" title="manual_core.units"><code>units</code></td>
 <td>ID 数组</td>
 <td><code>[]</code></td>
 <td><code>["bridge","bridge"]</code></td>
 <td>手动模式必填。普通核心为一个或两个片段。对称双单元示例 ["bridge","bridge"]。显式指定 edges 时允许更多实例。</td>
 </tr>
-<tr data-fields="assembly.core.joins">
-<td data-field="joins" tabindex="0" title="assembly.core.joins"><code>joins</code></td>
+<tr data-fields="manual_core.joins">
+<td data-field="joins" tabindex="0" title="manual_core.joins"><code>joins</code></td>
 <td>二维整数数组</td>
 <td><code>[]</code></td>
 <td><code>[[4,4]]</code></td>
 <td>双单元核心恰好一项 [[i,j]]，依次取两个原片段各自位点表的第 i、j 项。单单元省略或写 []。</td>
 </tr>
-<tr data-fields="assembly.core.join_bond_type">
-<td data-field="join_bond_type" tabindex="0" title="assembly.core.join_bond_type"><code>join_bond_type</code></td>
+<tr data-fields="manual_core.join_bond_type">
+<td data-field="join_bond_type" tabindex="0" title="manual_core.join_bond_type"><code>join_bond_type</code></td>
 <td>整数</td>
 <td><code>0</code></td>
 <td><code>2</code></td>
-<td>核心内部连接所用键级。0 自动并沿用全局限制。1 或 2 显式限定单键或双键，必须与两端有效氢数匹配。</td>
+<td>核心内部连接所用键级。0 按两端位点自动判断。1 或 2 显式限定单键或双键，必须与两端有效氢数匹配。</td>
 </tr>
-<tr data-fields="assembly.core.open_sites">
-<td data-field="open_sites" tabindex="0" title="assembly.core.open_sites"><code>open_sites</code></td>
+<tr data-fields="manual_core.open_sites">
+<td data-field="open_sites" tabindex="0" title="manual_core.open_sites"><code>open_sites</code></td>
 <td>两个非负整数或 null</td>
 <td><code>null</code></td>
 <td><code>[8,17]</code></td>
 <td>[左,右] 指拼好核心后剩余位点表中的两个不同序号。null 在对称模式下寻找合格的远距离等价对，普通模式按代表位点和距离选择。显式指定后只使用这对位点。</td>
 </tr>
-<tr data-fields="assembly.core.edges">
-<td data-field="edges" tabindex="0" title="assembly.core.edges"><code>edges</code></td>
+<tr data-fields="manual_core.edges">
+<td data-field="edges" tabindex="0" title="manual_core.edges"><code>edges</code></td>
 <td>对象数组</td>
 <td><code>[]</code></td>
 <td><code>[]</code></td>
 <td>指定完整连接图，用于多臂、闭环、稠合或反应模板。非空时不用 joins、open_sites 或非零 join_bond_type。</td>
 </tr>
-<tr data-fields="assembly.core.reaction_templates">
-<td data-field="reaction_templates" tabindex="0" title="assembly.core.reaction_templates"><code>reaction_templates</code></td>
+<tr data-fields="manual_core.reaction_templates">
+<td data-field="reaction_templates" tabindex="0" title="manual_core.reaction_templates"><code>reaction_templates</code></td>
 <td>对象</td>
 <td><code>{}</code></td>
 <td><code>{}</code></td>
 <td>自定义模板名映射至 [左侧SMARTS,右侧SMARTS]。每个模式各含一个 :1 保留原子和一个相邻 :2 离去基起点，只能切断非环单键。同名可覆盖内置模板。</td>
+</tr>
+<tr data-fields="manual_core.splice">
+<td data-field="splice" tabindex="0" title="manual_core.splice"><code>splice</code></td>
+<td>对象</td>
+<td><code>{}</code></td>
+<td>见拼接几何</td>
+<td>仅控制手动核心的拼接取向和几何，键级由 join_bond_type 指定。</td>
+</tr>
+<tr data-fields="manual_core.ff_filter">
+<td data-field="ff_filter" tabindex="0" title="manual_core.ff_filter"><code>ff_filter</code></td>
+<td>对象</td>
+<td>关闭</td>
+<td>关闭</td>
+<td>手动双单元核心力场优化与过滤。</td>
+</tr>
+<tr data-fields="manual_core.xtb_filter">
+<td data-field="xtb_filter" tabindex="0" title="manual_core.xtb_filter"><code>xtb_filter</code></td>
+<td>对象</td>
+<td>关闭</td>
+<td>关闭</td>
+<td>手动双单元核心 xTB 优化与过滤。</td>
 </tr>
 </tbody>
 </table></div>
@@ -842,27 +805,27 @@ tr:hover td{background:#f2f7fa!important}
     "ff_max_iters": 1200,
     "strict": true
   },
+  "manual_core": {
+    "core_id": "fixed-bridge",
+    "units": [
+      "bridge",
+      "bridge"
+    ],
+    "joins": [
+      [
+        4,
+        4
+      ]
+    ],
+    "join_bond_type": 2,
+    "open_sites": [
+      8,
+      17
+    ],
+    "edges": [],
+    "reaction_templates": {}
+  },
   "assembly": {
-    "core": {
-      "core_id": "fixed-bridge",
-      "units": [
-        "bridge",
-        "bridge"
-      ],
-      "joins": [
-        [
-          4,
-          4
-        ]
-      ],
-      "join_bond_type": 2,
-      "open_sites": [
-        8,
-        17
-      ],
-      "edges": [],
-      "reaction_templates": {}
-    },
     "symmetric": true,
     "layers": 1,
     "n_workers": 2,
@@ -875,17 +838,19 @@ tr:hover td{background:#f2f7fa!important}
           "bond_order": 2
         }
       ]
-    },
-    "enumerate_ez": true,
-    "max_stereoisomers": 32,
-    "verify_3d_c2": true,
-    "c2_3d_tolerance": 0.5,
+    }
+  },
+  "final": {
     "assess": {
       "relax": true,
       "relax_max_iters": 1200,
       "relax_radius": 100
     },
-    "dedupe_against_db": false
+    "c2_3d_tolerance": 0.5,
+    "dedupe_against_db": false,
+    "enumerate_ez": true,
+    "max_stereoisomers": 32,
+    "verify_3d_c2": true
   },
   "output": {
     "merge_runs": true,
@@ -901,7 +866,7 @@ tr:hover td{background:#f2f7fa!important}
 </code></pre>
 <p>更换输入时，请核对 <code>units</code> 中的 ID 是否与 <code>ingest.id_col</code> 一致，并从新片段的位点表重新确定 <code>joins</code> 和 <code>open_sites</code>。</p></section>
 <section id="p6" class="group"><h2>06　显式连接图中的每一条边</h2>
-<p><strong>位置</strong>　<code>assembly.core.edges[]</code></p>
+<p><strong>位置</strong>　<code>manual_core.edges[]</code></p>
 <p>要求 layers=0、symmetric=false、无 layer_rules，并关闭逐步力场及 xTB 过滤器。a、b 的单元号对应 units 中的位置，使用最初片段的位点或匹配序号。整图必须连通。模板描述结构编辑，无法据此判断真实反应是否可行。</p>
 <div class="scroll"><table>
 <thead>
@@ -914,36 +879,36 @@ tr:hover td{background:#f2f7fa!important}
 </tr>
 </thead>
 <tbody>
-<tr data-fields="assembly.core.edges[].kind">
-<td data-field="kind" tabindex="0" title="assembly.core.edges[].kind"><code>kind</code></td>
+<tr data-fields="manual_core.edges[].kind">
+<td data-field="kind" tabindex="0" title="manual_core.edges[].kind"><code>kind</code></td>
 <td>字符串</td>
 <td><code>"couple"</code></td>
 <td>未用</td>
 <td>"couple" 按位点成键，可闭环或多臂。"fuse" 让两个片段共享一条芳香边。"reaction" 按模板移去离去基并形成单键。</td>
 </tr>
-<tr data-fields="assembly.core.edges[].a">
-<td data-field="a" tabindex="0" title="assembly.core.edges[].a"><code>a</code></td>
+<tr data-fields="manual_core.edges[].a">
+<td data-field="a" tabindex="0" title="manual_core.edges[].a"><code>a</code></td>
 <td>非负整数数组</td>
 <td>必填</td>
 <td>未用</td>
 <td>左端。couple 用 [单元,位点]，fuse 用 [单元,位点1,位点2]，reaction 用 [单元,匹配序号]。序号从 0 起。</td>
 </tr>
-<tr data-fields="assembly.core.edges[].b">
-<td data-field="b" tabindex="0" title="assembly.core.edges[].b"><code>b</code></td>
+<tr data-fields="manual_core.edges[].b">
+<td data-field="b" tabindex="0" title="manual_core.edges[].b"><code>b</code></td>
 <td>非负整数数组</td>
 <td>必填</td>
 <td>未用</td>
 <td>右端，与 a 采用相同格式。fuse 要求两个不同实例各选一对相邻中性芳香 C–H，顺序决定合并方向。</td>
 </tr>
-<tr data-fields="assembly.core.edges[].order">
-<td data-field="order" tabindex="0" title="assembly.core.edges[].order"><code>order</code></td>
+<tr data-fields="manual_core.edges[].order">
+<td data-field="order" tabindex="0" title="manual_core.edges[].order"><code>order</code></td>
 <td>整数</td>
 <td>随 kind</td>
 <td>未用</td>
 <td>couple 省略时自动推导，手写只能是匹配的 1 或 2。reaction 省略或写 1。fuse 禁用，不能以 0 表示自动。</td>
 </tr>
-<tr data-fields="assembly.core.edges[].template">
-<td data-field="template" tabindex="0" title="assembly.core.edges[].template"><code>template</code></td>
+<tr data-fields="manual_core.edges[].template">
+<td data-field="template" tabindex="0" title="manual_core.edges[].template"><code>template</code></td>
 <td>字符串</td>
 <td>仅 reaction 必填</td>
 <td>未用</td>
@@ -1070,8 +1035,8 @@ assembly.layer_rules.R[].conjugated"><code>conjugated</code></td>
 </table></div>
 <p>可参考 <a href="https://github.com/YuyiZhu/mol_assemble_codex/blob/main/controls/donor_pi_acceptor.json" rel="noreferrer" target="_blank">分层和角色示例</a>。若每层都需要双键，可直接令 <code>assembly.splice.bond_type=2</code>，无需逐层重复指定。</p></section>
 <section id="p9" class="group"><h2>09　拼接几何与键级</h2>
-<p><strong>位置</strong>　<code>assembly.splice</code></p>
-<p>普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。</p>
+<p><strong>位置</strong>　<code>auto_core.splice</code>、<code>manual_core.splice</code>、<code>assembly.splice</code></p>
+<p>三处分别使用本段默认值。bond_type 只在 assembly.splice 中有效。普通 C–H 偶联要求两端都是合格碳位点。各 1 个有效氢形成单键，各 2 个有效氢且两端都是饱和碳时形成双键，1H 与 2H 不匹配。显式指定键级不能让不兼容的位点成键。</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -1088,45 +1053,57 @@ assembly.layer_rules.R[].conjugated"><code>conjugated</code></td>
 <td>整数</td>
 <td><code>0</code></td>
 <td><code>2</code></td>
-<td>0 按有效氢数自动匹配，1 只接受单键，2 只接受双键。作用于所有臂与自动核心的开放位点。内部连接若显式指定非零 join_bond_type 则使用后者。</td>
+<td>0 按有效氢数自动匹配，1 只接受单键，2 只接受双键。仅用于 assembly.splice，限制各层臂拼接。核心段使用 join_bond_type。</td>
 </tr>
-<tr data-fields="assembly.splice.target_bond_length">
-<td data-field="target_bond_length" tabindex="0" title="assembly.splice.target_bond_length"><code>target_bond_length</code></td>
+<tr data-fields="auto_core.splice.target_bond_length manual_core.splice.target_bond_length assembly.splice.target_bond_length">
+<td data-field="target_bond_length" tabindex="0" title="auto_core.splice.target_bond_length
+manual_core.splice.target_bond_length
+assembly.splice.target_bond_length"><code>target_bond_length</code></td>
 <td>正数，Å</td>
 <td><code>1.54</code></td>
 <td><code>1.54</code></td>
 <td>新键的初始目标长度。设为 1.54 时双键自动采用 1.34 Å。其他正数直接使用。后续优化可改变实际键长。</td>
 </tr>
-<tr data-fields="assembly.splice.allow_unsaturated_2h_as_1h">
-<td data-field="allow_unsaturated_2h_as_1h" tabindex="0" title="assembly.splice.allow_unsaturated_2h_as_1h"><code>allow_unsaturated_2h_as_1h</code></td>
+<tr data-fields="auto_core.splice.allow_unsaturated_2h_as_1h manual_core.splice.allow_unsaturated_2h_as_1h assembly.splice.allow_unsaturated_2h_as_1h">
+<td data-field="allow_unsaturated_2h_as_1h" tabindex="0" title="auto_core.splice.allow_unsaturated_2h_as_1h
+manual_core.splice.allow_unsaturated_2h_as_1h
+assembly.splice.allow_unsaturated_2h_as_1h"><code>allow_unsaturated_2h_as_1h</code></td>
 <td>布尔</td>
 <td><code>true</code></td>
 <td><code>true</code></td>
 <td>普通拼接时，末端 =CH₂ 是否可作为 1H 位点参与单键。关闭时排除这类位点。不会将其变为双键位点。</td>
 </tr>
-<tr data-fields="assembly.splice.sanitize">
-<td data-field="sanitize" tabindex="0" title="assembly.splice.sanitize"><code>sanitize</code></td>
+<tr data-fields="auto_core.splice.sanitize manual_core.splice.sanitize assembly.splice.sanitize">
+<td data-field="sanitize" tabindex="0" title="auto_core.splice.sanitize
+manual_core.splice.sanitize
+assembly.splice.sanitize"><code>sanitize</code></td>
 <td>布尔</td>
 <td><code>true</code></td>
 <td><code>true</code></td>
 <td>拼接后运行 RDKit 化学合法性检查。建议保留 true。关闭此处检查也不取消后续评估。</td>
 </tr>
-<tr data-fields="assembly.splice.torsion_samples">
-<td data-field="torsion_samples" tabindex="0" title="assembly.splice.torsion_samples"><code>torsion_samples</code></td>
+<tr data-fields="auto_core.splice.torsion_samples manual_core.splice.torsion_samples assembly.splice.torsion_samples">
+<td data-field="torsion_samples" tabindex="0" title="auto_core.splice.torsion_samples
+manual_core.splice.torsion_samples
+assembly.splice.torsion_samples"><code>torsion_samples</code></td>
 <td>非负整数</td>
 <td><code>24</code></td>
 <td><code>24</code></td>
 <td>单键初始扭转角采样数。0 或 1 不扫描。双键初始取向仅考虑同平面 0° 和 180°，与 E/Z 枚举上限分开。</td>
 </tr>
-<tr data-fields="assembly.splice.aromatic_planarity_weight">
-<td data-field="aromatic_planarity_weight" tabindex="0" title="assembly.splice.aromatic_planarity_weight"><code>aromatic_planarity_weight</code></td>
+<tr data-fields="auto_core.splice.aromatic_planarity_weight manual_core.splice.aromatic_planarity_weight assembly.splice.aromatic_planarity_weight">
+<td data-field="aromatic_planarity_weight" tabindex="0" title="auto_core.splice.aromatic_planarity_weight
+manual_core.splice.aromatic_planarity_weight
+assembly.splice.aromatic_planarity_weight"><code>aromatic_planarity_weight</code></td>
 <td>数值</td>
 <td><code>0.08</code></td>
 <td><code>0.08</code></td>
 <td>对芳香连接扭转的几何惩罚权重，0 关闭此项。该权重与最终评分权重分开。</td>
 </tr>
-<tr data-fields="assembly.splice.sample_select">
-<td data-field="sample_select" tabindex="0" title="assembly.splice.sample_select"><code>sample_select</code></td>
+<tr data-fields="auto_core.splice.sample_select manual_core.splice.sample_select assembly.splice.sample_select">
+<td data-field="sample_select" tabindex="0" title="auto_core.splice.sample_select
+manual_core.splice.sample_select
+assembly.splice.sample_select"><code>sample_select</code></td>
 <td>字符串</td>
 <td><code>"geometry"</code></td>
 <td><code>"geometry"</code></td>
@@ -1135,8 +1112,8 @@ assembly.layer_rules.R[].conjugated"><code>conjugated</code></td>
 </tbody>
 </table></div></section>
 <section id="p10" class="group"><h2>10　力场优化与二面角过滤</h2>
-<p><strong>位置</strong>　<code>auto_core.ff_filter</code>、<code>assembly.ff_filter</code>、<code>assembly.core_ff_filter</code></p>
-<p>这 4 项可用于上述三个位置。auto_core.ff_filter 管自动核心。assembly.ff_filter 管臂。assembly.core_ff_filter 管显式核心。同一步的 ff_filter 与 xtb_filter 最多开启一种。</p>
+<p><strong>位置</strong>　<code>auto_core.ff_filter</code>、<code>manual_core.ff_filter</code>、<code>assembly.ff_filter</code>、<code>final.ez_ff</code></p>
+<p>各段独立启用。同一阶段最多开启力场或 xTB 中的一种。final.ez_ff 只优化新赋值的 E/Z，不接受 max_dihedral_deg。</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -1148,37 +1125,40 @@ assembly.layer_rules.R[].conjugated"><code>conjugated</code></td>
 </tr>
 </thead>
 <tbody>
-<tr data-fields="auto_core.ff_filter.enabled assembly.ff_filter.enabled assembly.core_ff_filter.enabled">
+<tr data-fields="auto_core.ff_filter.enabled manual_core.ff_filter.enabled assembly.ff_filter.enabled final.ez_ff.enabled">
 <td data-field="enabled" tabindex="0" title="auto_core.ff_filter.enabled
+manual_core.ff_filter.enabled
 assembly.ff_filter.enabled
-assembly.core_ff_filter.enabled"><code>enabled</code></td>
+final.ez_ff.enabled"><code>enabled</code></td>
 <td>布尔</td>
 <td><code>false</code></td>
 <td><code>false</code></td>
-<td>开启当前步骤的力场优化，并对新键二面角执行硬筛选。默认关闭。</td>
+<td>开启当前步骤的力场优化。核心或接臂时同时检查适用的二面角。</td>
 </tr>
-<tr data-fields="auto_core.ff_filter.ff assembly.ff_filter.ff assembly.core_ff_filter.ff">
+<tr data-fields="auto_core.ff_filter.ff manual_core.ff_filter.ff assembly.ff_filter.ff final.ez_ff.ff">
 <td data-field="ff" tabindex="0" title="auto_core.ff_filter.ff
+manual_core.ff_filter.ff
 assembly.ff_filter.ff
-assembly.core_ff_filter.ff"><code>ff</code></td>
+final.ez_ff.ff"><code>ff</code></td>
 <td>字符串</td>
 <td><code>"MMFF"</code></td>
 <td><code>"MMFF"</code></td>
 <td>"MMFF" 或 "UFF"。MMFF94 参数不足时可以改用 UFF。</td>
 </tr>
-<tr data-fields="auto_core.ff_filter.max_dihedral_deg assembly.ff_filter.max_dihedral_deg assembly.core_ff_filter.max_dihedral_deg">
+<tr data-fields="auto_core.ff_filter.max_dihedral_deg manual_core.ff_filter.max_dihedral_deg assembly.ff_filter.max_dihedral_deg">
 <td data-field="max_dihedral_deg" tabindex="0" title="auto_core.ff_filter.max_dihedral_deg
-assembly.ff_filter.max_dihedral_deg
-assembly.core_ff_filter.max_dihedral_deg"><code>max_dihedral_deg</code></td>
+manual_core.ff_filter.max_dihedral_deg
+assembly.ff_filter.max_dihedral_deg"><code>max_dihedral_deg</code></td>
 <td>数值，度</td>
 <td><code>60.0</code></td>
 <td><code>60.0</code></td>
-<td>新键二面角偏离共面的允许上限。超过时淘汰该候选，最终几何也会复查适用的连接。</td>
+<td>新键二面角偏离共面的允许上限。超过时淘汰该候选。终检阈值在 final 单独指定。</td>
 </tr>
-<tr data-fields="auto_core.ff_filter.max_iters assembly.ff_filter.max_iters assembly.core_ff_filter.max_iters">
+<tr data-fields="auto_core.ff_filter.max_iters manual_core.ff_filter.max_iters assembly.ff_filter.max_iters final.ez_ff.max_iters">
 <td data-field="max_iters" tabindex="0" title="auto_core.ff_filter.max_iters
+manual_core.ff_filter.max_iters
 assembly.ff_filter.max_iters
-assembly.core_ff_filter.max_iters"><code>max_iters</code></td>
+final.ez_ff.max_iters"><code>max_iters</code></td>
 <td>正整数</td>
 <td><code>500</code></td>
 <td><code>500</code></td>
@@ -1187,8 +1167,8 @@ assembly.core_ff_filter.max_iters"><code>max_iters</code></td>
 </tbody>
 </table></div></section>
 <section id="p11" class="group"><h2>11　xTB 优化与二面角过滤</h2>
-<p><strong>位置</strong>　<code>auto_core.xtb_filter</code>、<code>assembly.xtb_filter</code>、<code>assembly.core_xtb_filter</code></p>
-<p>这 6 项在上述三个位置含义相同。未启用时无需安装 xTB。ingest.require_xtb 则实际控制导入阶段是否允许回退。</p>
+<p><strong>位置</strong>　<code>auto_core.xtb_filter</code>、<code>manual_core.xtb_filter</code>、<code>assembly.xtb_filter</code>、<code>final.ez_xtb</code></p>
+<p>各段分别指定程序、方法和超时。final.ez_xtb 只优化新赋值的 E/Z，不接受 max_dihedral_deg。导入阶段回退由 ingest.require_xtb 单独控制。</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -1200,55 +1180,60 @@ assembly.core_ff_filter.max_iters"><code>max_iters</code></td>
 </tr>
 </thead>
 <tbody>
-<tr data-fields="auto_core.xtb_filter.enabled assembly.xtb_filter.enabled assembly.core_xtb_filter.enabled">
+<tr data-fields="auto_core.xtb_filter.enabled manual_core.xtb_filter.enabled assembly.xtb_filter.enabled final.ez_xtb.enabled">
 <td data-field="enabled" tabindex="0" title="auto_core.xtb_filter.enabled
+manual_core.xtb_filter.enabled
 assembly.xtb_filter.enabled
-assembly.core_xtb_filter.enabled"><code>enabled</code></td>
+final.ez_xtb.enabled"><code>enabled</code></td>
 <td>布尔</td>
 <td><code>false</code></td>
 <td><code>false</code></td>
-<td>开启当前步骤的外部 xTB 优化并检查新键二面角。运行成本较高。</td>
+<td>开启当前步骤的外部 xTB 优化。核心或接臂时同时检查适用的二面角。运行成本较高。</td>
 </tr>
-<tr data-fields="auto_core.xtb_filter.xtb_bin assembly.xtb_filter.xtb_bin assembly.core_xtb_filter.xtb_bin">
+<tr data-fields="auto_core.xtb_filter.xtb_bin manual_core.xtb_filter.xtb_bin assembly.xtb_filter.xtb_bin final.ez_xtb.xtb_bin">
 <td data-field="xtb_bin" tabindex="0" title="auto_core.xtb_filter.xtb_bin
+manual_core.xtb_filter.xtb_bin
 assembly.xtb_filter.xtb_bin
-assembly.core_xtb_filter.xtb_bin"><code>xtb_bin</code></td>
+final.ez_xtb.xtb_bin"><code>xtb_bin</code></td>
 <td>字符串</td>
 <td><code>"xtb"</code></td>
 <td><code>"xtb"</code></td>
 <td>命令名或可执行文件路径。打开过滤器后环境中必须能调用它。</td>
 </tr>
-<tr data-fields="auto_core.xtb_filter.gfn assembly.xtb_filter.gfn assembly.core_xtb_filter.gfn">
+<tr data-fields="auto_core.xtb_filter.gfn manual_core.xtb_filter.gfn assembly.xtb_filter.gfn final.ez_xtb.gfn">
 <td data-field="gfn" tabindex="0" title="auto_core.xtb_filter.gfn
+manual_core.xtb_filter.gfn
 assembly.xtb_filter.gfn
-assembly.core_xtb_filter.gfn"><code>gfn</code></td>
+final.ez_xtb.gfn"><code>gfn</code></td>
 <td>字符串</td>
 <td><code>"1"</code></td>
 <td><code>"1"</code></td>
 <td>常用 "0"、"1"、"2"、"ff"。默认 "1"。gfnff、gfn-ff、gnff 也映射为 ff。与导入阶段 ingest.xtb_gfn 分开。</td>
 </tr>
-<tr data-fields="auto_core.xtb_filter.max_dihedral_deg assembly.xtb_filter.max_dihedral_deg assembly.core_xtb_filter.max_dihedral_deg">
+<tr data-fields="auto_core.xtb_filter.max_dihedral_deg manual_core.xtb_filter.max_dihedral_deg assembly.xtb_filter.max_dihedral_deg">
 <td data-field="max_dihedral_deg" tabindex="0" title="auto_core.xtb_filter.max_dihedral_deg
-assembly.xtb_filter.max_dihedral_deg
-assembly.core_xtb_filter.max_dihedral_deg"><code>max_dihedral_deg</code></td>
+manual_core.xtb_filter.max_dihedral_deg
+assembly.xtb_filter.max_dihedral_deg"><code>max_dihedral_deg</code></td>
 <td>数值，度</td>
 <td><code>60.0</code></td>
 <td><code>60.0</code></td>
-<td>允许的二面角偏离共面上限。超限淘汰该候选，最终构象会复查适用连接。</td>
+<td>允许的二面角偏离共面上限。超限淘汰该候选。终检阈值在 final 单独指定。</td>
 </tr>
-<tr data-fields="auto_core.xtb_filter.timeout_sec assembly.xtb_filter.timeout_sec assembly.core_xtb_filter.timeout_sec">
+<tr data-fields="auto_core.xtb_filter.timeout_sec manual_core.xtb_filter.timeout_sec assembly.xtb_filter.timeout_sec final.ez_xtb.timeout_sec">
 <td data-field="timeout_sec" tabindex="0" title="auto_core.xtb_filter.timeout_sec
+manual_core.xtb_filter.timeout_sec
 assembly.xtb_filter.timeout_sec
-assembly.core_xtb_filter.timeout_sec"><code>timeout_sec</code></td>
+final.ez_xtb.timeout_sec"><code>timeout_sec</code></td>
 <td>数值，秒</td>
 <td><code>600.0</code></td>
 <td><code>600.0</code></td>
 <td>每次 xTB 调用的超时，建议正数。</td>
 </tr>
-<tr data-fields="auto_core.xtb_filter.require_xtb assembly.xtb_filter.require_xtb assembly.core_xtb_filter.require_xtb">
+<tr data-fields="auto_core.xtb_filter.require_xtb manual_core.xtb_filter.require_xtb assembly.xtb_filter.require_xtb final.ez_xtb.require_xtb">
 <td data-field="require_xtb" tabindex="0" title="auto_core.xtb_filter.require_xtb
+manual_core.xtb_filter.require_xtb
 assembly.xtb_filter.require_xtb
-assembly.core_xtb_filter.require_xtb"><code>require_xtb</code></td>
+final.ez_xtb.require_xtb"><code>require_xtb</code></td>
 <td>布尔</td>
 <td><code>true</code></td>
 <td><code>true</code></td>
@@ -1257,7 +1242,7 @@ assembly.core_xtb_filter.require_xtb"><code>require_xtb</code></td>
 </tbody>
 </table></div></section>
 <section id="p12" class="group"><h2>12　评分、拒绝条件与几何松弛</h2>
-<p><strong>位置</strong>　<code>assembly.assess</code></p>
+<p><strong>位置</strong>　<code>final.assess</code></p>
 <p>状态判定按顺序进行。有硬失败判 reject。其余结构达到 pass_score 且没有重要警告才是 pass，其他情况判 warn。正常导出同时包含 pass 和 warn。</p>
 <div class="scroll"><table>
 <thead>
@@ -1270,197 +1255,197 @@ assembly.core_xtb_filter.require_xtb"><code>require_xtb</code></td>
 </tr>
 </thead>
 <tbody>
-<tr data-fields="assembly.assess.allowed_elements">
-<td data-field="allowed_elements" tabindex="0" title="assembly.assess.allowed_elements"><code>allowed_elements</code></td>
+<tr data-fields="final.assess.allowed_elements">
+<td data-field="allowed_elements" tabindex="0" title="final.assess.allowed_elements"><code>allowed_elements</code></td>
 <td>元素字符串数组</td>
 <td>H、C、N、O、S、F、Cl、Br、I、P、B、Si</td>
 <td>H、C、N、O、S、F、Cl、Br、I、P、B、Si</td>
 <td>允许的元素全集，包括显式 H。结构中含有未列元素会被拒绝。该列表与导入时识别连接位点的 site_elements 分开。</td>
 </tr>
-<tr data-fields="assembly.assess.allow_radicals">
-<td data-field="allow_radicals" tabindex="0" title="assembly.assess.allow_radicals"><code>allow_radicals</code></td>
+<tr data-fields="final.assess.allow_radicals">
+<td data-field="allow_radicals" tabindex="0" title="final.assess.allow_radicals"><code>allow_radicals</code></td>
 <td>布尔</td>
 <td><code>false</code></td>
 <td><code>false</code></td>
 <td>是否允许自由基。false 时检测到自由基即拒绝。</td>
 </tr>
-<tr data-fields="assembly.assess.allow_charges">
-<td data-field="allow_charges" tabindex="0" title="assembly.assess.allow_charges"><code>allow_charges</code></td>
+<tr data-fields="final.assess.allow_charges">
+<td data-field="allow_charges" tabindex="0" title="final.assess.allow_charges"><code>allow_charges</code></td>
 <td>布尔</td>
 <td><code>false</code></td>
 <td><code>false</code></td>
 <td>是否允许原子带形式电荷。false 时即使分子总电荷为零，含带电原子的结构也会被拒绝。</td>
 </tr>
-<tr data-fields="assembly.assess.max_abs_charge">
-<td data-field="max_abs_charge" tabindex="0" title="assembly.assess.max_abs_charge"><code>max_abs_charge</code></td>
+<tr data-fields="final.assess.max_abs_charge">
+<td data-field="max_abs_charge" tabindex="0" title="final.assess.max_abs_charge"><code>max_abs_charge</code></td>
 <td>整数</td>
 <td><code>0</code></td>
 <td><code>0</code></td>
 <td>允许电荷时同时限制分子总电荷和每个原子的形式电荷绝对值。若允许 ±1，需同时设 allow_charges=true 和 max_abs_charge=1。</td>
 </tr>
-<tr data-fields="assembly.assess.vdw_scale_clash">
-<td data-field="vdw_scale_clash" tabindex="0" title="assembly.assess.vdw_scale_clash"><code>vdw_scale_clash</code></td>
+<tr data-fields="final.assess.vdw_scale_clash">
+<td data-field="vdw_scale_clash" tabindex="0" title="final.assess.vdw_scale_clash"><code>vdw_scale_clash</code></td>
 <td>数值</td>
 <td><code>0.82</code></td>
 <td><code>0.82</code></td>
 <td>普通非键合原子对的距离除以范德华半径和，小于此比值计为碰撞。排除拓扑距离不超过两键的原子对。</td>
 </tr>
-<tr data-fields="assembly.assess.vdw_scale_severe">
-<td data-field="vdw_scale_severe" tabindex="0" title="assembly.assess.vdw_scale_severe"><code>vdw_scale_severe</code></td>
+<tr data-fields="final.assess.vdw_scale_severe">
+<td data-field="vdw_scale_severe" tabindex="0" title="final.assess.vdw_scale_severe"><code>vdw_scale_severe</code></td>
 <td>数值</td>
 <td><code>0.7</code></td>
 <td><code>0.7</code></td>
 <td>严重碰撞的距离比阈值，适用于纳入统计的原子对。</td>
 </tr>
-<tr data-fields="assembly.assess.vdw_scale_14">
-<td data-field="vdw_scale_14" tabindex="0" title="assembly.assess.vdw_scale_14"><code>vdw_scale_14</code></td>
+<tr data-fields="final.assess.vdw_scale_14">
+<td data-field="vdw_scale_14" tabindex="0" title="final.assess.vdw_scale_14"><code>vdw_scale_14</code></td>
 <td>数值</td>
 <td><code>0.78</code></td>
 <td><code>0.78</code></td>
 <td>对间隔三条化学键的 1–4 原子对使用此普通碰撞阈值。</td>
 </tr>
-<tr data-fields="assembly.assess.include_h_contacts">
-<td data-field="include_h_contacts" tabindex="0" title="assembly.assess.include_h_contacts"><code>include_h_contacts</code></td>
+<tr data-fields="final.assess.include_h_contacts">
+<td data-field="include_h_contacts" tabindex="0" title="final.assess.include_h_contacts"><code>include_h_contacts</code></td>
 <td>布尔</td>
 <td><code>false</code></td>
 <td><code>false</code></td>
 <td>碰撞统计是否包括氢原子。false 只看重原子。</td>
 </tr>
-<tr data-fields="assembly.assess.max_clashes">
-<td data-field="max_clashes" tabindex="0" title="assembly.assess.max_clashes"><code>max_clashes</code></td>
+<tr data-fields="final.assess.max_clashes">
+<td data-field="max_clashes" tabindex="0" title="final.assess.max_clashes"><code>max_clashes</code></td>
 <td>整数</td>
 <td><code>6</code></td>
 <td><code>6</code></td>
 <td>普通碰撞数超过此值添加提示，并影响位阻分。该提示本身不会直接拒绝结构。</td>
 </tr>
-<tr data-fields="assembly.assess.max_severe_clashes">
-<td data-field="max_severe_clashes" tabindex="0" title="assembly.assess.max_severe_clashes"><code>max_severe_clashes</code></td>
+<tr data-fields="final.assess.max_severe_clashes">
+<td data-field="max_severe_clashes" tabindex="0" title="final.assess.max_severe_clashes"><code>max_severe_clashes</code></td>
 <td>整数</td>
 <td><code>0</code></td>
 <td><code>0</code></td>
 <td>严重碰撞数超过此值直接拒绝，0 表示不能有严重碰撞。</td>
 </tr>
-<tr data-fields="assembly.assess.aromatic_ring_rmsd_max">
-<td data-field="aromatic_ring_rmsd_max" tabindex="0" title="assembly.assess.aromatic_ring_rmsd_max"><code>aromatic_ring_rmsd_max</code></td>
+<tr data-fields="final.assess.aromatic_ring_rmsd_max">
+<td data-field="aromatic_ring_rmsd_max" tabindex="0" title="final.assess.aromatic_ring_rmsd_max"><code>aromatic_ring_rmsd_max</code></td>
 <td>数值，Å</td>
 <td><code>0.12</code></td>
 <td><code>0.12</code></td>
 <td>芳环和稠合芳环系的最大拟合平面 RMSD 超限时发出重要警告。</td>
 </tr>
-<tr data-fields="assembly.assess.plane_tolerance">
-<td data-field="plane_tolerance" tabindex="0" title="assembly.assess.plane_tolerance"><code>plane_tolerance</code></td>
+<tr data-fields="final.assess.plane_tolerance">
+<td data-field="plane_tolerance" tabindex="0" title="final.assess.plane_tolerance"><code>plane_tolerance</code></td>
 <td>数值，Å</td>
 <td><code>0.25</code></td>
 <td><code>0.25</code></td>
 <td>统计重原子到整分子拟合平面的距离不超过该值的比例 plane_fraction。只做统计，不直接参与打分或拒绝。</td>
 </tr>
-<tr data-fields="assembly.assess.double_planarity_max">
-<td data-field="double_planarity_max" tabindex="0" title="assembly.assess.double_planarity_max"><code>double_planarity_max</code></td>
+<tr data-fields="final.assess.double_planarity_max">
+<td data-field="double_planarity_max" tabindex="0" title="final.assess.double_planarity_max"><code>double_planarity_max</code></td>
 <td>数值，度</td>
 <td><code>10.0</code></td>
 <td><code>10.0</code></td>
 <td>检查参与双键且有三个相邻原子的碳，其局部三键角之和与 360° 的最大偏差。超出时发出重要警告。</td>
 </tr>
-<tr data-fields="assembly.assess.junction_dihedral_max">
-<td data-field="junction_dihedral_max" tabindex="0" title="assembly.assess.junction_dihedral_max"><code>junction_dihedral_max</code></td>
+<tr data-fields="final.assess.junction_dihedral_max">
+<td data-field="junction_dihedral_max" tabindex="0" title="final.assess.junction_dihedral_max"><code>junction_dihedral_max</code></td>
 <td>数值，度</td>
 <td><code>75.0</code></td>
 <td><code>75.0</code></td>
 <td>适用的芳环连接二面角警告阈值。用于评估。要在拼接时直接淘汰，使用已启用过滤器的 max_dihedral_deg。</td>
 </tr>
-<tr data-fields="assembly.assess.min_pi_fraction">
-<td data-field="min_pi_fraction" tabindex="0" title="assembly.assess.min_pi_fraction"><code>min_pi_fraction</code></td>
+<tr data-fields="final.assess.min_pi_fraction">
+<td data-field="min_pi_fraction" tabindex="0" title="final.assess.min_pi_fraction"><code>min_pi_fraction</code></td>
 <td>数值，0 至 1</td>
 <td><code>0.0</code></td>
 <td><code>0.0</code></td>
 <td>最大连续 π 子图原子数占全部重原子的比例下限。低于下限发出重要警告，0 不设下限。</td>
 </tr>
-<tr data-fields="assembly.assess.min_pi_atoms">
-<td data-field="min_pi_atoms" tabindex="0" title="assembly.assess.min_pi_atoms"><code>min_pi_atoms</code></td>
+<tr data-fields="final.assess.min_pi_atoms">
+<td data-field="min_pi_atoms" tabindex="0" title="final.assess.min_pi_atoms"><code>min_pi_atoms</code></td>
 <td>非负整数</td>
 <td><code>0</code></td>
 <td><code>0</code></td>
 <td>最大连续 π 子图原子数下限，低于下限发出重要警告，0 不设下限。</td>
 </tr>
-<tr data-fields="assembly.assess.max_sascore">
-<td data-field="max_sascore" tabindex="0" title="assembly.assess.max_sascore"><code>max_sascore</code></td>
+<tr data-fields="final.assess.max_sascore">
+<td data-field="max_sascore" tabindex="0" title="final.assess.max_sascore"><code>max_sascore</code></td>
 <td>数值</td>
 <td><code>6.5</code></td>
 <td><code>6.5</code></td>
 <td>SA 分数可用时，超过此值发出高合成难度警告并影响评分。建议不超过 reject_sascore。</td>
 </tr>
-<tr data-fields="assembly.assess.reject_sascore">
-<td data-field="reject_sascore" tabindex="0" title="assembly.assess.reject_sascore"><code>reject_sascore</code></td>
+<tr data-fields="final.assess.reject_sascore">
+<td data-field="reject_sascore" tabindex="0" title="final.assess.reject_sascore"><code>reject_sascore</code></td>
 <td>数值</td>
 <td><code>8.5</code></td>
 <td><code>8.5</code></td>
 <td>SA 分数可用时，超过此值直接拒绝。</td>
 </tr>
-<tr data-fields="assembly.assess.max_undefined_stereo">
-<td data-field="max_undefined_stereo" tabindex="0" title="assembly.assess.max_undefined_stereo"><code>max_undefined_stereo</code></td>
+<tr data-fields="final.assess.max_undefined_stereo">
+<td data-field="max_undefined_stereo" tabindex="0" title="final.assess.max_undefined_stereo"><code>max_undefined_stereo</code></td>
 <td>整数</td>
 <td><code>0</code></td>
 <td><code>0</code></td>
 <td>未定义立体中心及相关双键计数上限。超出会提示并影响合成分。</td>
 </tr>
-<tr data-fields="assembly.assess.max_small_rings">
-<td data-field="max_small_rings" tabindex="0" title="assembly.assess.max_small_rings"><code>max_small_rings</code></td>
+<tr data-fields="final.assess.max_small_rings">
+<td data-field="max_small_rings" tabindex="0" title="final.assess.max_small_rings"><code>max_small_rings</code></td>
 <td>整数</td>
 <td><code>0</code></td>
 <td><code>0</code></td>
 <td>三元环和四元环计数上限。超出会提示并影响合成分。</td>
 </tr>
-<tr data-fields="assembly.assess.use_pains">
-<td data-field="use_pains" tabindex="0" title="assembly.assess.use_pains"><code>use_pains</code></td>
+<tr data-fields="final.assess.use_pains">
+<td data-field="use_pains" tabindex="0" title="final.assess.use_pains"><code>use_pains</code></td>
 <td>布尔</td>
 <td><code>true</code></td>
 <td><code>true</code></td>
 <td>启用 PAINS 结构匹配。命中时记录重要警告并扣分。</td>
 </tr>
-<tr data-fields="assembly.assess.use_brenk">
-<td data-field="use_brenk" tabindex="0" title="assembly.assess.use_brenk"><code>use_brenk</code></td>
+<tr data-fields="final.assess.use_brenk">
+<td data-field="use_brenk" tabindex="0" title="final.assess.use_brenk"><code>use_brenk</code></td>
 <td>布尔</td>
 <td><code>true</code></td>
 <td><code>true</code></td>
 <td>启用 Brenk 结构匹配。命中时记录重要警告并扣分。</td>
 </tr>
-<tr data-fields="assembly.assess.weights">
-<td data-field="weights" tabindex="0" title="assembly.assess.weights"><code>weights</code></td>
+<tr data-fields="final.assess.weights">
+<td data-field="weights" tabindex="0" title="final.assess.weights"><code>weights</code></td>
 <td>数值对象</td>
 <td>见第 13 节</td>
 <td>见第 13 节</td>
 <td>总分的四项相对权重，完整键名见下表。写入对象会整体替换默认对象。</td>
 </tr>
-<tr data-fields="assembly.assess.pass_score">
-<td data-field="pass_score" tabindex="0" title="assembly.assess.pass_score"><code>pass_score</code></td>
+<tr data-fields="final.assess.pass_score">
+<td data-field="pass_score" tabindex="0" title="final.assess.pass_score"><code>pass_score</code></td>
 <td>数值</td>
 <td><code>0.62</code></td>
 <td><code>0.62</code></td>
 <td>没有硬失败且无重要警告、总分达到此阈值才判为 pass。分数范围为 0 到 1。</td>
 </tr>
-<tr data-fields="assembly.assess.warn_score">
-<td data-field="warn_score" tabindex="0" title="assembly.assess.warn_score"><code>warn_score</code></td>
+<tr data-fields="final.assess.warn_score">
+<td data-field="warn_score" tabindex="0" title="final.assess.warn_score"><code>warn_score</code></td>
 <td>数值</td>
 <td><code>0.45</code></td>
 <td><code>0.45</code></td>
 <td>当前版本只把它写进阈值记录，不参与 pass、warn、reject 判定。调高此项不会删除低分分子。</td>
 </tr>
-<tr data-fields="assembly.assess.relax">
-<td data-field="relax" tabindex="0" title="assembly.assess.relax"><code>relax</code></td>
+<tr data-fields="final.assess.relax">
+<td data-field="relax" tabindex="0" title="final.assess.relax"><code>relax</code></td>
 <td>布尔</td>
 <td><code>false</code></td>
 <td><code>true</code></td>
 <td>在评估时做力场几何松弛。若未收敛或双键立体翻转则保留原坐标并记录 RELAX_FAILED。</td>
 </tr>
-<tr data-fields="assembly.assess.relax_max_iters">
-<td data-field="relax_max_iters" tabindex="0" title="assembly.assess.relax_max_iters"><code>relax_max_iters</code></td>
+<tr data-fields="final.assess.relax_max_iters">
+<td data-field="relax_max_iters" tabindex="0" title="final.assess.relax_max_iters"><code>relax_max_iters</code></td>
 <td>整数</td>
 <td><code>300</code></td>
 <td><code>1200</code></td>
 <td>松弛时的最大迭代次数，relax=true 时至少 1。</td>
 </tr>
-<tr data-fields="assembly.assess.relax_radius">
-<td data-field="relax_radius" tabindex="0" title="assembly.assess.relax_radius"><code>relax_radius</code></td>
+<tr data-fields="final.assess.relax_radius">
+<td data-field="relax_radius" tabindex="0" title="final.assess.relax_radius"><code>relax_radius</code></td>
 <td>数值，Å</td>
 <td><code>6.0</code></td>
 <td><code>100</code></td>
@@ -1469,7 +1454,7 @@ assembly.core_xtb_filter.require_xtb"><code>require_xtb</code></td>
 </tbody>
 </table></div></section>
 <section id="p13" class="group"><h2>13　评分权重</h2>
-<p><strong>位置</strong>　<code>assembly.assess.weights</code></p>
+<p><strong>位置</strong>　<code>final.assess.weights</code></p>
 <p>只使用这四项。程序对正权重归一化。自定义对象中漏掉的项按 0 处理，非正值也按 0 处理。如果四项均不可用，则改为四项等权。建议每次写齐。</p>
 <div class="scroll"><table>
 <thead>
@@ -1482,29 +1467,29 @@ assembly.core_xtb_filter.require_xtb"><code>require_xtb</code></td>
 </tr>
 </thead>
 <tbody>
-<tr data-fields="assembly.assess.weights.validity">
-<td data-field="validity" tabindex="0" title="assembly.assess.weights.validity"><code>validity</code></td>
+<tr data-fields="final.assess.weights.validity">
+<td data-field="validity" tabindex="0" title="final.assess.weights.validity"><code>validity</code></td>
 <td>数值</td>
 <td><code>0.3</code></td>
 <td><code>0.3</code></td>
 <td>化学有效性分量的权重。</td>
 </tr>
-<tr data-fields="assembly.assess.weights.steric">
-<td data-field="steric" tabindex="0" title="assembly.assess.weights.steric"><code>steric</code></td>
+<tr data-fields="final.assess.weights.steric">
+<td data-field="steric" tabindex="0" title="final.assess.weights.steric"><code>steric</code></td>
 <td>数值</td>
 <td><code>0.25</code></td>
 <td><code>0.25</code></td>
 <td>位阻和原子碰撞分量的权重。</td>
 </tr>
-<tr data-fields="assembly.assess.weights.planarity">
-<td data-field="planarity" tabindex="0" title="assembly.assess.weights.planarity"><code>planarity</code></td>
+<tr data-fields="final.assess.weights.planarity">
+<td data-field="planarity" tabindex="0" title="final.assess.weights.planarity"><code>planarity</code></td>
 <td>数值</td>
 <td><code>0.2</code></td>
 <td><code>0.2</code></td>
 <td>芳环及连接平面性分量的权重。</td>
 </tr>
-<tr data-fields="assembly.assess.weights.synth">
-<td data-field="synth" tabindex="0" title="assembly.assess.weights.synth"><code>synth</code></td>
+<tr data-fields="final.assess.weights.synth">
+<td data-field="synth" tabindex="0" title="final.assess.weights.synth"><code>synth</code></td>
 <td>数值</td>
 <td><code>0.25</code></td>
 <td><code>0.25</code></td>
@@ -1571,7 +1556,7 @@ assembly.core_xtb_filter.require_xtb"><code>require_xtb</code></td>
 </tbody>
 </table></div></section>
 <section id="p15" class="group"><h2>15　说明文本与注释</h2>
-<p><strong>位置</strong>　顶层对象、<code>ingest</code>、<code>auto_core</code>、<code>auto_core.ff_filter</code>、<code>auto_core.xtb_filter</code>、<code>assembly</code>、<code>assembly.core</code>、<code>assembly.splice</code>、<code>assembly.assess</code>、<code>assembly.ff_filter</code>、<code>assembly.xtb_filter</code>、<code>assembly.core_ff_filter</code>、<code>assembly.core_xtb_filter</code>、<code>output</code></p>
+<p><strong>位置</strong>　顶层对象、<code>ingest</code>、<code>auto_core</code>、<code>manual_core</code>、<code>assembly</code>、<code>final</code>、<code>output</code>、<code>auto_core.splice</code>、<code>manual_core.splice</code>、<code>assembly.splice</code>、<code>auto_core.ff_filter</code>、<code>manual_core.ff_filter</code>、<code>assembly.ff_filter</code>、<code>auto_core.xtb_filter</code>、<code>manual_core.xtb_filter</code>、<code>assembly.xtb_filter</code>、<code>final.ez_ff</code>、<code>final.ez_xtb</code>、<code>final.assess</code></p>
 <p>这两个字段只建议写在列明的位置。请勿放进单条层规则、edges 元素、roles、reaction_templates 或 weights。</p>
 <div class="scroll"><table>
 <thead>
@@ -1584,45 +1569,162 @@ assembly.core_xtb_filter.require_xtb"><code>require_xtb</code></td>
 </tr>
 </thead>
 <tbody>
-<tr data-fields="description ingest.description auto_core.description auto_core.ff_filter.description auto_core.xtb_filter.description assembly.description assembly.core.description assembly.splice.description assembly.assess.description assembly.ff_filter.description assembly.xtb_filter.description assembly.core_ff_filter.description assembly.core_xtb_filter.description output.description">
+<tr data-fields="description ingest.description auto_core.description manual_core.description assembly.description final.description output.description auto_core.splice.description manual_core.splice.description assembly.splice.description auto_core.ff_filter.description manual_core.ff_filter.description assembly.ff_filter.description auto_core.xtb_filter.description manual_core.xtb_filter.description assembly.xtb_filter.description final.ez_ff.description final.ez_xtb.description final.assess.description">
 <td data-field="description" tabindex="0" title="description
 ingest.description
 auto_core.description
-auto_core.ff_filter.description
-auto_core.xtb_filter.description
+manual_core.description
 assembly.description
-assembly.core.description
+final.description
+output.description
+auto_core.splice.description
+manual_core.splice.description
 assembly.splice.description
-assembly.assess.description
+auto_core.ff_filter.description
+manual_core.ff_filter.description
 assembly.ff_filter.description
+auto_core.xtb_filter.description
+manual_core.xtb_filter.description
 assembly.xtb_filter.description
-assembly.core_ff_filter.description
-assembly.core_xtb_filter.description
-output.description"><code>description</code></td>
+final.ez_ff.description
+final.ez_xtb.description
+final.assess.description"><code>description</code></td>
 <td>字符串</td>
 <td>省略</td>
 <td>顶层已写说明</td>
 <td>供人阅读的说明，运行器忽略。</td>
 </tr>
-<tr data-fields="_comment ingest._comment auto_core._comment auto_core.ff_filter._comment auto_core.xtb_filter._comment assembly._comment assembly.core._comment assembly.splice._comment assembly.assess._comment assembly.ff_filter._comment assembly.xtb_filter._comment assembly.core_ff_filter._comment assembly.core_xtb_filter._comment output._comment">
+<tr data-fields="_comment ingest._comment auto_core._comment manual_core._comment assembly._comment final._comment output._comment auto_core.splice._comment manual_core.splice._comment assembly.splice._comment auto_core.ff_filter._comment manual_core.ff_filter._comment assembly.ff_filter._comment auto_core.xtb_filter._comment manual_core.xtb_filter._comment assembly.xtb_filter._comment final.ez_ff._comment final.ez_xtb._comment final.assess._comment">
 <td data-field="_comment" tabindex="0" title="_comment
 ingest._comment
 auto_core._comment
-auto_core.ff_filter._comment
-auto_core.xtb_filter._comment
+manual_core._comment
 assembly._comment
-assembly.core._comment
+final._comment
+output._comment
+auto_core.splice._comment
+manual_core.splice._comment
 assembly.splice._comment
-assembly.assess._comment
+auto_core.ff_filter._comment
+manual_core.ff_filter._comment
 assembly.ff_filter._comment
+auto_core.xtb_filter._comment
+manual_core.xtb_filter._comment
 assembly.xtb_filter._comment
-assembly.core_ff_filter._comment
-assembly.core_xtb_filter._comment
-output._comment"><code>_comment</code></td>
+final.ez_ff._comment
+final.ez_xtb._comment
+final.assess._comment"><code>_comment</code></td>
 <td>字符串</td>
 <td>省略</td>
 <td>未用</td>
 <td>可选的行内说明字段，运行器忽略。不要使用 // 或块注释。</td>
+</tr>
+</tbody>
+</table></div></section>
+<section id="p16" class="group"><h2>16　终产物枚举、复核与入库</h2>
+<p><strong>位置</strong>　<code>final</code></p>
+<p>完整分子才进入此段。保留既有 E/Z。新赋值的几何优化、终态二面角硬阈值、力场松弛相互独立。终态硬阈值省略时不复用核心或臂的阈值。</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th scope="col">参数</th>
+<th scope="col">类型</th>
+<th scope="col">默认值</th>
+<th scope="col">示例值</th>
+<th scope="col">用途、可选值与限制</th>
+</tr>
+</thead>
+<tbody>
+<tr data-fields="final.enumerate_ez">
+<td data-field="enumerate_ez" tabindex="0" title="final.enumerate_ez"><code>enumerate_ez</code></td>
+<td>布尔</td>
+<td><code>true</code></td>
+<td><code>true</code></td>
+<td>枚举终产物中可区分、尚未定义的非环双键 E/Z。保留已指定的立体信息。</td>
+</tr>
+<tr data-fields="final.max_stereoisomers">
+<td data-field="max_stereoisomers" tabindex="0" title="final.max_stereoisomers"><code>max_stereoisomers</code></td>
+<td>正整数</td>
+<td><code>16</code></td>
+<td><code>32</code></td>
+<td>每条装配路径最多尝试的原始 E/Z 赋值数，去重前计数。检查汇总的 stereo_truncated。</td>
+</tr>
+<tr data-fields="final.ez_ff">
+<td data-field="ez_ff" tabindex="0" title="final.ez_ff"><code>ez_ff</code></td>
+<td>对象</td>
+<td>关闭</td>
+<td>关闭</td>
+<td>有新 E/Z 赋值时用力场重新优化。与 ez_xtb 互斥，见第 10 节。</td>
+</tr>
+<tr data-fields="final.ez_xtb">
+<td data-field="ez_xtb" tabindex="0" title="final.ez_xtb"><code>ez_xtb</code></td>
+<td>对象</td>
+<td>关闭</td>
+<td>关闭</td>
+<td>有新 E/Z 赋值时用 xTB 重新优化。与 ez_ff 互斥，见第 11 节。</td>
+</tr>
+<tr data-fields="final.max_conformers_per_product">
+<td data-field="max_conformers_per_product" tabindex="0" title="final.max_conformers_per_product"><code>max_conformers_per_product</code></td>
+<td>正整数</td>
+<td><code>4</code></td>
+<td><code>4</code></td>
+<td>同批内同一结构最多评估的候选路径或构象数，从中择优。检查 conformer_truncated。</td>
+</tr>
+<tr data-fields="final.dedupe_against_db">
+<td data-field="dedupe_against_db" tabindex="0" title="final.dedupe_against_db"><code>dedupe_against_db</code></td>
+<td>布尔</td>
+<td><code>true</code></td>
+<td><code>false</code></td>
+<td>true 跳过产物库中已有的合格结构。重复实验可设 false，再由 output.unique_structures 合并本次导出。</td>
+</tr>
+<tr data-fields="final.assess">
+<td data-field="assess" tabindex="0" title="final.assess"><code>assess</code></td>
+<td>对象</td>
+<td>见结构评估</td>
+<td>见结构评估</td>
+<td>结构评分、警告和拒绝条件及松弛设置。</td>
+</tr>
+<tr data-fields="final.core_max_dihedral_deg">
+<td data-field="core_max_dihedral_deg" tabindex="0" title="final.core_max_dihedral_deg"><code>core_max_dihedral_deg</code></td>
+<td>数值或 null</td>
+<td><code>null</code></td>
+<td><code>null</code></td>
+<td>用最终坐标复核核心内部连接的二面角。0 到 180 度，null 关闭。</td>
+</tr>
+<tr data-fields="final.arm_max_dihedral_deg">
+<td data-field="arm_max_dihedral_deg" tabindex="0" title="final.arm_max_dihedral_deg"><code>arm_max_dihedral_deg</code></td>
+<td>数值或 null</td>
+<td><code>null</code></td>
+<td><code>null</code></td>
+<td>用最终坐标复核各臂连接的二面角。0 到 180 度，null 关闭。</td>
+</tr>
+<tr data-fields="final.verify_3d_c2">
+<td data-field="verify_3d_c2" tabindex="0" title="final.verify_3d_c2"><code>verify_3d_c2</code></td>
+<td>布尔</td>
+<td><code>false</code></td>
+<td><code>true</code></td>
+<td>再检查最终重原子坐标在绕轴旋转 180° 后能否近似重合并交换两臂。要求 assembly.symmetric=true。当前最多尝试 64 个二阶映射。</td>
+</tr>
+<tr data-fields="final.c2_3d_tolerance">
+<td data-field="c2_3d_tolerance" tabindex="0" title="final.c2_3d_tolerance"><code>c2_3d_tolerance</code></td>
+<td>数值，Å</td>
+<td><code>0.5</code></td>
+<td><code>0.5</code></td>
+<td>上述检查允许的最小拟合 RMSD 上限。启用时必须大于 0。阈值越小筛选越严格。</td>
+</tr>
+<tr data-fields="final.max_products">
+<td data-field="max_products" tabindex="0" title="final.max_products"><code>max_products</code></td>
+<td>正整数或 null</td>
+<td><code>null</code></td>
+<td><code>null</code></td>
+<td>每次运行保留的非拒绝终产物上限，合并多个核心前生效。null 不限。</td>
+</tr>
+<tr data-fields="final.store_rejected">
+<td data-field="store_rejected" tabindex="0" title="final.store_rejected"><code>store_rejected</code></td>
+<td>布尔</td>
+<td><code>false</code></td>
+<td><code>false</code></td>
+<td>保留评分为 reject 的终产物到数据库。控制文件的导出仍仅含 pass 与 warn，较早被淘汰的分支不会因此保存。</td>
 </tr>
 </tbody>
 </table></div></section>
@@ -1650,7 +1752,7 @@ function update(){
  }
  for(const id of ['guide','notes','quick'])document.getElementById(id).hidden=!!words.length;
  document.getElementById('empty').hidden=n>0;
- count.textContent=n+' / 161 行';
+ count.textContent=n+' / 169 行';
 }
 function onChange(){update();if(window.scrollY>120)window.scrollTo(0,document.querySelector('header').offsetHeight)}
 function clearSearch(){box.value='';onChange();box.focus()}

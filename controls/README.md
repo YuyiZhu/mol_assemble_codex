@@ -38,20 +38,47 @@ uv sync --frozen --no-install-project
 .venv/bin/python scripts/audit_double_l1.py controls/double_symmetric_l1_full.json
 ```
 
-本例采用自动核心模式，`auto_core` 继承 `assembly.symmetric`。若要固定核心，删除 `auto_core`，再按 [手动核心示例](parameters.md#p5) 设置 `assembly.core`。一层任务两侧共用 `layer_rules.both`，末层没有下一步延伸位点，因此省略 `growth_smarts`。
+本例自动选择对称的核心位点对，双臂拓展模式由 `assembly.symmetric` 控制。若要固定核心，删除 `auto_core`，再按 [手动核心示例](parameters.md#p5) 设置 `manual_core`。一层任务两侧共用 `layer_rules.both`，末层没有下一步延伸位点，因此省略 `growth_smarts`。
+
+## 各段的作用范围
+
+| 配置段 | 控制的步骤 | 例子 |
+|---|---|---|
+| 顶层 | 输入、数据库、片段范围、运行编号及并行运行数 | `fragments`、`parallel_runs`、`run_id` |
+| `ingest` | CSV 解析、片段预优化、原始位点识别 | `method`、`site_elements` |
+| `auto_core` 或 `manual_core` | 核心内部拼接与几何筛选。自动模式还负责核心 E/Z、初始碰撞和位点对选择 | `join_bond_type`、`splice`、`xtb_filter` |
+| `assembly` | 选臂、分层接臂、逐步优化、装配树与搜索预算 | `layers`、`symmetric`、`splice` |
+| [`final`](parameters.md#p16) | 完整分子的 E/Z 枚举、构象择优、松弛、评分、终检和入库 | `enumerate_ez`、`assess`、`verify_3d_c2` |
+| `output` | 核验后的合并和文件导出 | `merge_runs`、`unique_structures` |
+
+各段只接收前一步得到的结构或记录。同名设置各自取默认值。若核心只开放双键位点而臂只接受单键，核心筛选结果保持不变，接臂阶段找不到匹配连接。只希望核心使用 xTB 时，开启 `auto_core.xtb_filter.enabled` 即可，示例见 [double_core_ez_xtb.json](double_core_ez_xtb.json)。
+
+## 从旧控制文件迁移
+
+旧文件中的 `assembly.core`、`assembly.run_id` 及原有终产物字段可在读取时转换到相应位置。新旧两套终产物位置不可混用。参数语义以当前的独立分段规则为准，旧文件依赖隐式联动时请显式迁移。
+
+| 旧写法或行为 | 现在的设置 |
+|---|---|
+| `assembly.core`、`assembly.core_ff_filter`、`assembly.core_xtb_filter` | 改为顶层 `manual_core`，过滤器写入其 `ff_filter` 或 `xtb_filter`。手动核心不继承臂优化。 |
+| `auto_core.symmetric` | 删除此字段，仅在 `assembly.symmetric` 指定双臂模式。自动选点始终要求位点可交换。 |
+| 核心共用臂的 `assembly.splice` | 核心的键长、采样、化学检查等写入核心段的 `splice`。键级单独使用核心段的 `join_bond_type`。 |
+| 初始碰撞沿用终态容许次数与氢设置 | 在 `auto_core` 设置 `include_h_contacts`、`max_severe_clashes`，默认 false 和 0。 |
+| 终态 C₂ 影响核心代表选择 | `auto_core.prefer_c2` 默认 false，三个双键示例显式开启。终态检查只由 `final.verify_3d_c2` 和 `final.c2_3d_tolerance` 控制。 |
+| `assembly` 下的 `enumerate_ez`、`max_stereoisomers`、`max_conformers_per_product`、`assess`、`max_products`、`dedupe_against_db`、`store_rejected` 和两个 C₂ 字段 | 原字段名移至 `final`。仅开启臂过滤不会触发终产物 E/Z 再优化或二面角复核。 |
+| `assembly.run_id` | 移至顶层，多任务时留空。 |
 
 ## 输入、导入与保存
 
 - `input_csv` 为 UTF-8 CSV，允许 BOM。默认查找 `smiles` 和可选的 `name`，可用 `ingest.smiles_col`、`name_col` 改名。仅在明确配置 `ingest.id_col` 时沿用输入 ID，其余情况按分子身份生成稳定 ID。结构重复时复用片段库已有记录。
 - `frag_db` 保存片段、导入状态和原始坐标。`prod_db` 保存每次装配用到的片段及产物。提供 CSV 时两个路径必须不同。若只使用已有库，省略 `input_csv`，提供 `frag_db`。兼容旧键名 `csv`、`source_db`、`db`，同一个字段只写一种名字。
-- `fragments` 推荐在 CSV 模式写 `"input"`，限定本次 CSV 的结构，包括已在片段库出现的重复行。`"all"` 会使用片段库的全部记录。也可写 ID 列表，明确引用的核心及候选会一并导入。`assembly.fragment_ids` 单独限定延伸片段，缺省为全部已导入的 ID。
+- `fragments` 推荐在 CSV 模式写 `"input"`，限定本次 CSV 的结构，包括已在片段库出现的重复行。`"all"` 会使用片段库的全部记录。也可写 ID 列表，额外引用的手动核心、臂或角色会单独导入，不会扩大显式列表指定的自动核心范围。`assembly.fragment_ids` 单独限定延伸片段，缺省为全部已导入的 ID。
 - `ingest.method` 可用 `"ff"`、`"none"`、`"auto"`、`"xtb"`。控制文件默认 `"ff"`。`ff` 默认 MMFF，缺少参数时回退 UFF。`ff_max_iters` 设置迭代上限。`strict: true` 有一行失败即停止组合。`workers` 控制导入并行度。外部 xTB 需自行安装，可设置 `xtb_bin`、`xtb_gfn` 和 `require_xtb`。
 - `clean` 默认 `false`。`true` 会清除本次写入的已有产物库、WAL 和 SHM。建议使用新的输出目录。`parallel_runs` 默认 1，可并行不同核心或层数。`assembly.n_workers` 控制单次运行的工作进程或线程。
 - 运行默认自动生成编号。仅有一个核心和一种层数时才能指定固定 `run_id`。已存在的运行编号不能复用。
 
 ## 核心和键级
 
-在 `auto_core` 和 `assembly.core` 中选一种。`double` 表示**两个片段**。另用数值 `2` 表示**双键**。
+在 `auto_core` 和 `manual_core` 中选一种。`double` 表示**两个片段**。另用数值 `2` 表示**双键**。
 
 ```json
 {
@@ -62,6 +89,7 @@ uv sync --frozen --no-install-project
     "opposite_units": true,
     "all_sites": true,
     "dedupe_site_pairs": true,
+    "prefer_c2": true,
     "max_per_type": "all",
     "dedupe_cores": true
   },
@@ -69,20 +97,22 @@ uv sync --frozen --no-install-project
     "layers": 1,
     "symmetric": true,
     "splice": {"bond_type": 2},
-    "layer_rules": {"both": [{"bond_order": 2}]},
+    "layer_rules": {"both": [{"bond_order": 2}]}
+  },
+  "final": {
     "verify_3d_c2": true,
     "c2_3d_tolerance": 0.5
   }
 }
 ```
 
-上面是核心与组装部分，实际运行还需完整控制文件的输入和输出字段。
+上面是核心、组装与终检部分，实际运行还需完整控制文件的输入和输出字段。
 
-- `types` 可选 `single` 或 `double`。`join_bond_type` 约束两个核心单元的连接。`open_bond_type` 约束第一层的核心开放位点。`opposite_units` 让两个开放位点分布在不同核心单元上。`splice.bond_type` 对臂的拼接统一限定键级，核心未明确指定时也使用该设置。
+- `types` 可选 `single` 或 `double`。`join_bond_type` 约束两个核心单元的连接。`open_bond_type` 约束第一层的核心开放位点。`opposite_units` 让两个开放位点分布在不同核心单元上。`splice.bond_type` 对臂的拼接统一限定键级。核心与臂的键级分别判断。
 - `dedupe_cores` 合并等价核心连接和相同核心结构。`dedupe_site_pairs` 默认也为 true，在每个核心的每个立体构型内独立合并等价开放位点对。两个位点同时标记，邻、间、对位分别保留。设为 false 可恢复等价路径。
-- 每组优先选间距大的代表，间距相同取序号小的。开启 `assembly.verify_3d_c2` 时先比较核心的 180° 旋转拟合 RMSD，再按间距和序号打破平局。核心拟合只用于选择代表，`c2_3d_tolerance` 在终产物上判定。等价位点的具体三维构象和评分可能不同。
+- 每组优先选间距大的代表，间距相同取序号小的。开启 `auto_core.prefer_c2` 时先比较核心的 180° 旋转拟合 RMSD，再按间距和序号打破平局。核心拟合只用于选择代表，`c2_3d_tolerance` 在终产物上判定。等价位点的具体三维构象和评分可能不同。
 - `all_sites: true` 保留每个构型去重后的全部位点对，false 只取其中间距最大的一对。`max_per_type` 默认每类取 1，`"all"` 表示不限制。`pick_mode` 默认 `"best"`，按开放位点间距降序，也可用 `"sequential"` 或 `"random"` 和 `pick_seed`。
-- 固定核心使用 `assembly.core.units`，例如 `{"units":["hub"],"open_sites":[0,3]}`。两个单元还要用 `"joins":[[0,0]]` 指定各自在原片段中的位点序号。`open_sites` 为核心连接后剩余位点列表中的两个序号。**位点序号从 0 开始，与原子序号是两套编号**。
+- 固定核心使用 `manual_core.units`，例如 `{"units":["hub"],"open_sites":[0,3]}`。两个单元还要用 `"joins":[[0,0]]` 指定各自在原片段中的位点序号。`open_sites` 为核心连接后剩余位点列表中的两个序号。**位点序号从 0 开始，与原子序号是两套编号**。
 - 内置 C–H 规则按有效氢数成键。双方各 1 个有效氢形成单键，双方各 2 个有效氢形成双键。混合键级、甲基和乙基中的 `R–CH2–CH3` 亚甲基不参与这类拼接。末端 `=CH2` 默认视作 1 个有效氢，可通过 `allow_unsaturated_2h_as_1h` 关闭。键级 `0` 自动判断，`1` 或 `2` 只接受匹配位点。
 
 ## 核心与终产物的两阶段枚举
@@ -98,33 +128,35 @@ uv sync --frozen --no-install-project
 1. **拼接和去重**　按位点规则拼接，默认执行 RDKit 化学合法性检查。`dedupe_cores: true` 合并等价连接及重复核心。此时只收集剩余位点。
 2. **核心 E/Z**　`auto_core.enumerate_ez` 默认开启。仅枚举可区分、尚未指定的非环双键。两端取代路径等价的双键不产生额外分支。`preserve_assigned_stereo: true` 保留片段已有构型。设为 false 会重新枚举已指定的非环双键，仍保留手性中心。关闭核心枚举时忽略此选项。
 3. **数量上限**　`auto_core.max_stereoisomers: 32` 对每个核心最多尝试 32 种原始赋值。例如 6 根独立可分辨双键有 64 种组合，只尝试前 32 种，再去重并筛选。需要检查 `summary.json` 中的 `core_preparation.stereo_truncated` 和 `truncated_cores`。若要让全部合格构型和不等价位点对进入拓展，设置 `all_sites: true`、`max_per_type: "all"`。后者默认仅取 1 项，限量在优化后生效。
-4. **初始碰撞**　默认只查非键重原子对，排除相隔一至两根键的原子。若距离小于两原子范德华半径之和乘 `auto_core.initial_clash_scale`（默认 0.50），计一次严重碰撞。数量超过 `assembly.assess.max_severe_clashes`（默认 0）时跳过这次优化。是否包含氢沿用 `assembly.assess.include_h_contacts`。初始结构留出松弛空间，最终评估仍使用 `assembly.assess.vdw_scale_severe`。
+4. **初始碰撞**　默认只查非键重原子对，排除相隔一至两根键的原子。若距离小于两原子范德华半径之和乘 `auto_core.initial_clash_scale`（默认 0.50），计一次严重碰撞。数量超过 `auto_core.max_severe_clashes`（默认 0）时跳过这次优化。是否包含氢由 `auto_core.include_h_contacts` 控制。初始结构留出松弛空间，最终评估仍使用 `final.assess.vdw_scale_severe`。
 5. **分别优化**　启用核心 xTB 或力场过滤器后，每个构型单独优化。优化失败只淘汰该候选。`sample_select: "energy"` 仅在同一立体赋值内比较不同取向。两种过滤器都关闭时直接使用初始坐标。
 6. **优化后核查**　按优化坐标和 1.25 倍共价半径和推断连接，逐原子比较断键和新增键，检查已指定的双键和四面体构型是否翻转，再检查适用的连接二面角。坐标推断不能单独判定所有键级变化，近距离非键接触也可能引起误判。
-7. **开放位点与拓展**　用通过筛选的核心重新判断位点对称性和空间距离，再按构型分别去重。不同位点方案、不同层数共用同一构型的优化结果。每个入选方案在对应运行中先保存核心节点，再拓展双臂。终产物的 `assembly.enumerate_ez` 和 `assembly.max_stereoisomers` 单独控制最后一次枚举。此时核心中原先两侧等价的双键也可能变得可区分，已经赋值的构型保持不变。
+7. **开放位点与拓展**　用通过筛选的核心重新判断位点对称性和空间距离，再按构型分别去重。不同位点方案、不同层数共用同一构型的优化结果。每个入选方案在对应运行中先保存核心节点，再拓展双臂。终产物的 `final.enumerate_ez` 和 `final.max_stereoisomers` 单独控制最后一次枚举。此时核心中原先两侧等价的双键也可能变得可区分，已经赋值的构型保持不变。
 
 查看 `runs/core_ez_xtb/summary.json`。在 `core_preparation` 中，`structures` 是进入枚举的核心数，`variants` 是枚举去重后的构型数，`accepted` 表示通过几何筛选，`raw_site_pairs` 是合格的原始位点对数，`equivalent_site_pairs_removed` 是对称去重移除数，`site_pairs` 是经过 `all_sites` 选择后、每类限量前的数量，`selected` 是限量后入选的数量。没有对称开放位点的构型不会进入拓展。失败原因见 `skipped_runs`。各轮的 `runs[].core.ez` 给出核心阶段的实际 E/Z 标签，`optimization` 记录优化方法、能量和适用的连接角。`-ez1`、`-ez2` 是枚举序号，实际标签请读 `ez`。
 
 ## 分层和搜索
 
-`assembly.layers` 是**每个臂**的层数，可用 `[1,2]` 分别运行。双臂对称模式最少一层。`symmetric: true` 要求相同片段及相同的有序接入和延伸模板，并验证整个分子图可交换两臂。`verify_3d_c2` 可再检查最终重原子坐标的近似 180° 旋转对称性，默认关闭。
+`assembly.layers` 是**每个臂**的层数，可用 `[1,2]` 分别运行。双臂对称模式最少一层。`symmetric: true` 要求相同片段及相同的有序接入和延伸模板，并验证整个分子图可交换两臂。`final.verify_3d_c2` 可再检查最终重原子坐标的近似 180° 旋转对称性，默认关闭。
 
 - `roles` 将名称映射至片段 ID 列表。`layer_rules` 支持 `both`、`L`、`R`，列表从第一层起向外排列。显式的左右列表分别覆盖 `both`。对称模式要求每层左右规则相同。可使用 `role`、`fragment_ids`、`bond_order`、`parent_smarts`、`attach_smarts`、`growth_smarts` 和 `conjugated`。SMARTS 的 `:1` 标记匹配位点，未标记时用首个原子。末层没有后续延伸位点。
 - `conjugated` 要求单键连接端满足芳香或 sp/sp² 条件，内层检查片段内可连续到达的 π 路径。`assess.min_pi_fraction` 和 `min_pi_atoms` 控制最大连续共轭子图的警告阈值。
 - `growth_site_strategy` 可选拓扑最远 `"farthest"`、首个 `"first"`、所有不等价位点对 `"all"`。`sampling_strategy` 默认 `"stratified"`，可改为 `"ordered"`。
-- `max_splice_jobs` 限制每个 run 的臂拼接尝试数。一次对称生长最多计两次，不含核心筛选、扭转采样和 E/Z 赋值。`max_states_per_layer` 限制中间态，`max_products` 只限制保留的终产物。省略即不限制。汇总的 `truncated`、`budget_exhausted`、`stereo_truncated`、`conformer_truncated` 可检查搜索是否受限。
+- `max_splice_jobs` 限制每个 run 的臂拼接尝试数。一次对称生长最多计两次，不含核心筛选、扭转采样和 E/Z 赋值。`max_states_per_layer` 限制中间态，`final.max_products` 只限制保留的终产物。省略即不限制。汇总的 `truncated`、`budget_exhausted`、`stereo_truncated`、`conformer_truncated` 可检查搜索是否受限。
 
 ## 几何和立体结构
 
-`enumerate_ez` 默认开启。仅枚举尚未指定且可区分的非环双键，保持已指定立体信息。`max_stereoisomers` 默认每条路径最多 16 种原始赋值。`max_conformers_per_product` 默认同批每个结构最多评估 4 个候选路径。先比 `pass`、`warn`、`reject`，再比总分、碰撞、扭转、可用的松弛能量和 C2 偏差。
+`final.enumerate_ez` 默认开启。仅枚举尚未指定且可区分的非环双键，保持已指定立体信息。`final.max_stereoisomers` 默认每条路径最多 16 种原始赋值。`final.max_conformers_per_product` 默认同批每个结构最多评估 4 个候选路径。先比 `pass`、`warn`、`reject`，再比总分、碰撞、扭转、可用的松弛能量和 C2 偏差。
 
-`assess.relax` 默认关闭。开启后使用 MMFF 或 UFF，`relax_radius` 以 Å 为单位，超出所有新键端点半径的原子固定。`relax_max_iters` 控制最大迭代数。优化收敛后重新评分并导出对应坐标。未收敛或翻转双键时使用原坐标，记录 `RELAX_FAILED`。`junction_max_dihedral` 统计适用的芳环连接，`double_planarity_deviation` 记录双键碳局部键角和与 360° 的最大偏差。
+`final.assess.relax` 默认关闭。开启后使用 MMFF 或 UFF，`relax_radius` 以 Å 为单位，超出所有新键端点半径的原子固定。`relax_max_iters` 控制最大迭代数。优化收敛后重新评分并导出对应坐标。未收敛或翻转双键时使用原坐标，记录 `RELAX_FAILED`。`junction_max_dihedral` 统计适用的芳环连接，`double_planarity_deviation` 记录双键碳局部键角和与 360° 的最大偏差。
 
-可选 `assembly.ff_filter` 或 `assembly.xtb_filter` 在每次臂拼接后优化，并在最终构型复查 `max_dihedral_deg`，同一步只选一种。自动核心用 `auto_core.ff_filter` 或 `auto_core.xtb_filter` 单独配置。显式核心默认沿用臂设置。`splice.sample_select: "energy"` 配合启用的过滤器按优化能量筛选初始扭转角。双键仅使用两种平面起始取向。
+每次接臂可用 `assembly.ff_filter` 或 `assembly.xtb_filter` 优化。自动核心和手动核心分别用自己段内的过滤器。每个阶段最多开启一种优化器。`splice.sample_select: "energy"` 仅配合本段启用的过滤器选择起始取向。
+
+终产物新产生的 E/Z 可单独启用 `final.ez_ff` 或 `final.ez_xtb` 做优化。终态二面角硬筛选由 `final.core_max_dihedral_deg` 和 `final.arm_max_dihedral_deg` 独立指定，默认均为 null。
 
 ## 其他拓扑
 
-`assembly.core.edges` 按显式连接一次性组图，要求 `layers: 0`、`symmetric: false`。此模式整图嵌入和优化，不支持逐层规则和逐步过滤器。引用均为原始单元序号和位点序号。
+`manual_core.edges` 按显式连接一次性组图，要求 `layers: 0`、`symmetric: false`。此模式整图嵌入和优化，不支持逐层规则和逐步过滤器。引用均为原始单元序号和位点序号。
 
 | `kind` | `a` 和 `b` | 作用 |
 |---|---|---|
@@ -139,7 +171,7 @@ uv sync --frozen --no-install-project
 参阅 [数据库结构、字段与表关系](../docs/07_database.md) 和 [位点编号示例](../docs/07_database.md#sites)，可对照控制文件的 `core.open_sites` 与数据库中的 `open_sites_json`。
 
 - `output.csv`、`sdf`、`png`、`summary_json` 均可选。`merge_runs: true` 将本次多个 run 写入同一组文件。`unique_structures: true` 在全量回放通过后按 InChIKey 去重，缺失时按规范 SMILES。`verified_records` 为合并前核验条数，`redundant_records` 为合并掉的等价路径，`products` 为最终保留条数。
-- `assembly.store_rejected: true` 可保存拒绝记录，控制文件导出仍只包含 `pass` 和 `warn`。`dedupe_against_db: true` 跳过库内历史合格结构。设为 `false` 适合比较不同运行，同时避免第二次导出变空。
+- `final.store_rejected: true` 可保存拒绝记录，控制文件导出仍只包含 `pass` 和 `warn`。`final.dedupe_against_db: true` 跳过库内历史合格结构。设为 `false` 适合比较不同运行，同时避免第二次导出变空。
 - schema 3 的 `molecules` 视图按身份汇总记录。`products` 按 run 和路径保留核心、臂、终产物，`conformers` 保存候选装配坐标、评分及来源，`runs` 保存配置和统计。装配回放验证分子图和来源，几何优化结果以库中保存的坐标为准。
 - 单独导出已有 run 时可运行下方命令。`latest` 仅指最近的一个 run。跨多个核心的合并结果请使用控制文件 `output`。
 

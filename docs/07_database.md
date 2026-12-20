@@ -80,7 +80,7 @@ flowchart LR
 | `status` | `TEXT` | NN | `'running'` | 运行状态。初始 running，正常结束 completed，导入部分失败 completed_with_errors，组装异常可为 failed。 |
 | `stats_json` | `TEXT` | NN | `'{}'` | 结束时写入的统计对象。导入可查 counts、n_rows，组装可查 final_products、rejected、truncated、timings 等。两种任务的键不同。 |
 
-保留原始控制文件和汇总文件，才能同时查到顶层的 `auto_core` 选择规则、导出路径和各轮运行的对应关系。`runs.config_json` 只保存该轮任务的配置。
+保留原始控制文件和汇总文件，才能同时查到顶层的 `auto_core` 选择规则、导出路径和各轮运行的对应关系。`runs.config_json` 保存该轮任务的执行配置。控制文件中的 `manual_core` 映射到 `core`，核心与臂拼接分别为 `core_splice` 和 `splice`。终产物设置在快照中按运行字段展开，如 `final.assess` 对应 `assess`，`final.ez_xtb` 对应 `final_ez_xtb`。普通核心的 `seed_json.splice` 记录该核心独立的拼接参数，旧记录缺少此项时仍可按原逻辑回放。
 
 <a name="fragments"></a>
 
@@ -239,11 +239,11 @@ flowchart LR
 |---|---|---|
 | 片段导入 | `fragment_id` 是主键，导入器按 InChIKey 识别结构重复 | 同一结构可复用已有片段。片段表的 InChIKey 索引不强制唯一。 |
 | 同一次组装 | 部分唯一索引 `ux_products_final_inchi` 限定 `(run_id, inchi_key)`，条件为 `kind='product' AND status <> 'reject'` | 对有 InChIKey 的非拒绝终产物，同一运行只保留一条。核心、中间态和已拒绝记录不占名额。 |
-| 跨组装运行 | `assembly.dedupe_against_db` 默认 `true` | 开启时跳过产物库中已有的非拒绝终产物。关闭时同一身份可以保存在不同运行中。 |
+| 跨组装运行 | `final.dedupe_against_db` 默认 `true` | 开启时跳过产物库中已有的非拒绝终产物。关闭时同一身份可以保存在不同运行中。 |
 | 本次控制文件的导出 | `output.unique_structures` 默认 `false` | 开启后先回放核验，再在本批非拒绝记录中按身份择优。导出合并不删除数据库记录。`merge_runs` 另行控制输出文件分组。 |
 | 整个库 | `molecules` 视图 | 聚合所有有身份的终产物记录，包括保留的拒绝记录。 |
 
-缺失 InChIKey 时，SQLite 的唯一索引允许多条 NULL。组装与导出在可用时按规范 SMILES 回退处理。`assembly.store_rejected` 默认关闭，开启后可保存评分被拒绝的终产物，但早期被剪掉的分支不一定入库。
+缺失 InChIKey 时，SQLite 的唯一索引允许多条 NULL。组装与导出在可用时按规范 SMILES 回退处理。`final.store_rejected` 默认关闭，开启后可保存评分被拒绝的终产物，但早期被剪掉的分支不一定入库。
 
 ### 显式创建的索引
 

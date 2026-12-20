@@ -34,7 +34,7 @@ from typing import Any, Callable, Iterable, Sequence, TYPE_CHECKING
 from rdkit import Chem
 
 from . import chem, provenance, selection, templates
-from .config import AssemblyConfig, PrepConfig, config_to_dict
+from .config import AssemblyConfig, AssessConfig, PrepConfig, config_to_dict
 from .fragments import FragmentLibrary
 from .models import (
     Kind,
@@ -406,7 +406,7 @@ def _worker_assess_chunk(task: dict) -> list[dict]:
     """对一个 chunk 的分子做结构评估。"""
     from . import assess as assess_mod
 
-    cfg = _WORKER["assess_config"]
+    cfg = AssessConfig() if task.get("intermediate") else _WORKER["assess_config"]
     results: list[dict] = []
     for item in task["items"]:
         key = item["key"]
@@ -733,6 +733,7 @@ def _assess_states(
     *,
     config: AssemblyConfig,
     chunk_size: int = 32,
+    intermediate: bool = False,
 ) -> dict[int, Any]:
     """并行评估，返回 ``state_key -> AssessmentResult``。"""
     from .models import AssessmentResult
@@ -752,7 +753,8 @@ def _assess_states(
                 },
             }
         )
-    tasks = [{"items": items[i:i + chunk_size]} for i in range(0, len(items), chunk_size)]
+    tasks = [{"items": items[i:i + chunk_size], "intermediate": intermediate}
+             for i in range(0, len(items), chunk_size)]
     out: dict[int, AssessmentResult] = {}
     for chunk_result in runner.run(_worker_assess_chunk, tasks):
         for item in chunk_result:
@@ -770,7 +772,7 @@ def _assess_intermediates_if_needed(
     if not config.assess_intermediates or not states:
         return {}
     t0 = time.perf_counter()
-    assessments = _assess_states(runner, states, config=config)
+    assessments = _assess_states(runner, states, config=config, intermediate=True)
     stats["timings"]["assess_sec"] = stats["timings"].get("assess_sec", 0.0) + (
         time.perf_counter() - t0
     )
@@ -890,22 +892,7 @@ def run_assembly(
                 "store_intermediates=False 会破坏装配树与回放：线性链组合要求中间态入库"
                 "（child.parent_id 需要指向真实节点）"
             )
-        if config.xtb_filter.enabled and config.ff_filter.enabled:
-            raise ValueError("xtb_filter 与 ff_filter 不能同时启用，请只选择一种每层过滤方式")
-        if config.core_xtb_filter.enabled and config.core_ff_filter.enabled:
-            raise ValueError("auto_core 的 xtb_filter 与 ff_filter 不能同时启用")
-        if (config.xtb_filter.enabled or config.core_xtb_filter.enabled):
-            from . import prep as prep_mod
-
-            xtb_bin = (
-                config.core_xtb_filter.xtb_bin
-                if config.core_xtb_filter.enabled else config.xtb_filter.xtb_bin
-            )
-            if not prep_mod.xtb_available(xtb_bin):
-                raise ValueError(
-                    "xtb_filter 已启用，但 xTB 不可用："
-                    f"{config.xtb_filter.xtb_bin!r}（请安装 xTB 或关闭 xtb_filter）"
-                )
+        selection.check_xtb_programs(config, prepared=prepared_core is not None)
         if not library:
             raise ValueError("片段库为空")
 
@@ -917,17 +904,17 @@ def run_assembly(
             db.upsert_fragment(library.get(uid))
 
         # 2) 构建核心
-        seed = prepared_core or provenance.build_core(config.core, library, config.splice)
+        seed = prepared_core or provenance.build_core(config.core, library, config.core_splice)
         if not seed.ok or seed.mol is None:
             raise ValueError(f"核心构建失败：{seed.error}")
 
         # 2.5) core join 过滤：auto_core.xtb_filter / auto_core.ff_filter 负责 core；
-        # 无 auto_core 的显式 core 使用 assembly 过滤器（控制文件已写入 core_*）。
+        # 手动与自动核心分别使用各自段内的设置。
         sample_core = None
         if (
             prepared_core is None and (config.core_xtb_filter.enabled or config.core_ff_filter.enabled)
             and seed.join_junction is not None
-            and str(config.splice.sample_select).lower() == "energy"
+            and str(config.core_splice.sample_select).lower() == "energy"
         ):
             from . import sampling as sampling_mod
 
@@ -936,7 +923,7 @@ def run_assembly(
                 selected = sampling_mod.sample_cores(
                     sample_core,
                     library,
-                    config.splice,
+                    config.core_splice,
                     xtb_filter=config.core_xtb_filter,
                     ff_filter=config.core_ff_filter,
                     counters=stats,
@@ -1043,7 +1030,7 @@ def run_assembly(
             try:
                 core_assessment = assess_mod.assess_molecule(
                     seed.mol,
-                    config=config.assess,
+                    config=AssessConfig(),
                     molblock=seed.molblock,
                     junctions=selection.seed_junctions(seed),
                     context={

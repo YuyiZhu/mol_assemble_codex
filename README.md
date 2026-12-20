@@ -4,6 +4,8 @@
 
 [分子组合流程图与逐步参数](docs/08_workflow.md) · [控制文件指南](controls/README.md) · [完整参数手册](controls/parameters.md) · [参数路径 CSV](controls/parameters.csv) · [离线搜索版 HTML](controls/parameters.html) · [数据库结构与表关系](docs/07_database.md)
 
+控制文件按阶段分区。使用 `ingest` 导入片段，用 `auto_core` 或 `manual_core` 构建核心，再由 `assembly` 拓展双臂、`final` 筛选终产物、`output` 导出。各段独立使用默认值。旧控制文件请查看[迁移说明](controls/README.md#从旧控制文件迁移)。
+
 ## 运行一个完整示例
 
 在 Linux 或 macOS 上使用 Python 3.11+ 和 uv。下面的示例使用随仓库提供的 5 个片段和 RDKit 力场，无需 xTB。
@@ -31,9 +33,10 @@ uv sync --frozen --no-install-project
 | `auto_core.join_bond_type = 2` | 两个核心单元之间建双键 |
 | `auto_core.open_bond_type = 2` 和 `opposite_units = true` | 在两半核心上分别开放一个能成双键的位点 |
 | `auto_core.dedupe_site_pairs = true` | 在每个核心构型内只拓展不等价的位点对。E、Z 分开保留 |
+| `auto_core.prefer_c2 = true` | 在等价位点对中优先选择核心半转拟合误差小的代表 |
 | `assembly.layers = 1` 和 `symmetric = true` | 左右各接一层，使用相同的接入模板 |
 | `assembly.splice.bond_type = 2` | 两侧新键也必须为双键 |
-| `assembly.verify_3d_c2 = true` | 在整图对称检查之后，要求最终重原子的 180° 旋转 RMSD 不超过 0.5 Å |
+| `final.verify_3d_c2 = true` | 在整图对称检查之后，要求最终重原子的 180° 旋转 RMSD 不超过 0.5 Å |
 
 **换成自己的 CSV** 时先复制示例 JSON，再修改 `input_csv`、`ingest.id_col`、`ingest.smiles_col` 和全部输出路径。没有稳定 ID 列就删除 `id_col`。请为不同的数据集使用独立目录。`fragments: "input"` 只使用本次输入中的片段。详细规则、筛选和其他例子见 [控制文件指南](controls/README.md)。
 

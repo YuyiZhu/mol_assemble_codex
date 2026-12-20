@@ -13,7 +13,7 @@ import json
 import time
 import uuid
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 from . import provenance, selection, templates
@@ -24,9 +24,6 @@ from .config import (
     IngestConfig,
     PrepConfig,
     assembly_config_from_dict,
-    splice_config_from_dict,
-    ff_filter_config_from_dict,
-    xtb_filter_config_from_dict,
 )
 from .db import Database
 from .export import ProductExporter
@@ -38,6 +35,50 @@ from .symmetric import AutoCoreSelector
 
 class ControlFileError(ValueError):
     """控制文件/运行前置条件不合法。"""
+
+
+# File sections expose only their own settings. AssemblyConfig is the internal
+# execution snapshot, not the schema of the "assembly" section.
+_ARM_FIELDS = {
+    "layers", "symmetric", "fragment_ids", "roles", "layer_rules", "min_inner_sites",
+    "allow_terminal_monotopic", "growth_site_strategy", "sampling_strategy", "max_splice_jobs",
+    "max_states_per_layer", "assess_intermediates", "store_intermediates", "n_workers",
+    "chunk_size", "splice", "ff_filter", "xtb_filter",
+}
+_FINAL_FIELDS = {
+    "enumerate_ez", "max_stereoisomers", "max_conformers_per_product", "max_products",
+    "verify_3d_c2", "c2_3d_tolerance", "dedupe_against_db", "store_rejected", "assess",
+}
+_FINAL_ONLY = {"ez_ff", "ez_xtb", "core_max_dihedral_deg", "arm_max_dihedral_deg"}
+
+
+def _normalize_sections(data: dict) -> dict:
+    """Move unambiguous legacy names once, without copying any tuning between stages."""
+    if not isinstance(data.get("assembly", {}), dict):
+        raise ControlFileError("assembly 需要 JSON 对象")
+    arm = dict(data.get("assembly", {}))
+    data = {**data, "assembly": arm}
+    old_final = _FINAL_FIELDS.intersection(arm)
+    if old_final:
+        if "final" in data:
+            raise ControlFileError(f"请将 assembly 中的 {sorted(old_final)} 统一移到 final")
+        data["final"] = {k: arm.pop(k) for k in sorted(old_final)}
+    if "core" in arm:
+        if "manual_core" in data:
+            raise ControlFileError("请只使用 manual_core，删除 assembly.core")
+        data["manual_core"] = arm.pop("core")
+    for key in ("xtb_filter", "ff_filter"):
+        legacy = "core_" + key
+        if legacy in arm:
+            manual = data.get("manual_core")
+            if data.get("auto_core") or not isinstance(manual, dict) or key in manual:
+                raise ControlFileError(f"请删除 assembly.{legacy}，在当前核心段设置 {key}")
+            data["manual_core"] = {**manual, key: arm.pop(legacy)}
+    if "run_id" in arm:
+        if "run_id" in data:
+            raise ControlFileError("run_id 只需在顶层设置一次")
+        data["run_id"] = arm.pop("run_id")
+    return data
 
 
 @dataclass
@@ -150,7 +191,7 @@ class ControlFileRunner:
 
     def validate(self):
         """Read-only validation. Execute before ingest and before any clean operation."""
-        data = self.control
+        data = self.control = _normalize_sections(self.control)
 
         def boolean_fields(obj, names, prefix):
             for name in set(obj).intersection(names):
@@ -165,7 +206,7 @@ class ControlFileRunner:
                 raise ControlFileError(f"{prefix} 未知字段 {invalid}")
 
         check(data, {"input_csv", "csv", "frag_db", "source_db", "prod_db", "db", "clean",
-                     "fragments", "ingest", "parallel_runs", "auto_core", "assembly", "output",
+                     "fragments", "ingest", "parallel_runs", "auto_core", "manual_core", "assembly", "final", "output",
                      "run_id"}, "control")
         for new, legacy in (("input_csv", "csv"), ("frag_db", "source_db"), ("prod_db", "db")):
             if new in data and legacy in data:
@@ -219,17 +260,31 @@ class ControlFileRunner:
                 if required and required not in header:
                     raise ControlFileError(f"CSV 找不到 {key} 指定的列 {required}")
         assembly = data.get("assembly", {})
-        check(assembly, {f.name for f in fields(AssemblyConfig)}, "assembly")
-        for key, cls in (("assess", AssessConfig), ("splice", SpliceConfig), ("core", CoreSpec),
-                         ("xtb_filter", XtbFilterConfig), ("ff_filter", FfFilterConfig),
-                         ("core_xtb_filter", XtbFilterConfig), ("core_ff_filter", FfFilterConfig)):
-            check(assembly.get(key, {}), {f.name for f in fields(cls)}, f"assembly.{key}")
+        check(assembly, _ARM_FIELDS, "assembly")
+        final = data.get("final", {})
+        check(final, _FINAL_FIELDS | _FINAL_ONLY, "final")
+        check(final.get("assess", {}), {f.name for f in fields(AssessConfig)}, "final.assess")
+        for key, cls in (("ez_ff", FfFilterConfig), ("ez_xtb", XtbFilterConfig)):
+            check(final.get(key, {}), {f.name for f in fields(cls)} - {"max_dihedral_deg"}, f"final.{key}")
+
+        def check_geometry(section, name):
+            # Core bond order has exactly one source: join_bond_type.
+            allowed = {f.name for f in fields(SpliceConfig)}
+            if name != "assembly":
+                allowed.remove("bond_type")
+            check(section.get("splice", {}), allowed, f"{name}.splice")
+            for key, cls in (("ff_filter", FfFilterConfig), ("xtb_filter", XtbFilterConfig)):
+                check(section.get(key, {}), {f.name for f in fields(cls)}, f"{name}.{key}")
+
+        check_geometry(assembly, "assembly")
         if assembly.get("fragment_ids") is not None and not isinstance(assembly["fragment_ids"], list):
             raise ControlFileError("assembly.fragment_ids 需要 ID 列表")
-        core = assembly.get("core", {})
+        core = data.get("manual_core", {})
+        check(core, {f.name for f in fields(CoreSpec)} | {"splice", "ff_filter", "xtb_filter"}, "manual_core")
+        check_geometry(core, "manual_core")
         for key in ("units", "open_sites", "joins", "edges"):
             if core.get(key) is not None and not isinstance(core[key], list):
-                raise ControlFileError(f"assembly.core.{key} 需要列表")
+                raise ControlFileError(f"manual_core.{key} 需要列表")
         if core.get("open_sites") is not None:
             sites = core["open_sites"]
             if len(sites) != 2 or any(type(i) is not int or i < 0 for i in sites) or sites[0] == sites[1]:
@@ -246,16 +301,19 @@ class ControlFileRunner:
         auto = data.get("auto_core")
         if auto is not None and not isinstance(auto, (bool, dict)):
             raise ControlFileError("auto_core 需要 JSON 对象或布尔值")
-        if auto and assembly.get("core"):
-            raise ControlFileError("请在 auto_core 和 assembly.core 中选择一种核心定义")
-        if not auto and not (assembly.get("core") or {}).get("units"):
-            raise ControlFileError("缺少 assembly.core.units 或 auto_core")
+        if auto and core:
+            raise ControlFileError("请在 auto_core 和 manual_core 中选择一种核心定义")
+        if not auto and not core.get("units"):
+            raise ControlFileError("缺少 manual_core.units 或 auto_core")
         if isinstance(auto, dict):
-            check(auto, {"types", "max_per_type", "pick_mode", "all_sites", "pick_seed", "symmetric",
+            if "symmetric" in auto:
+                raise ControlFileError("请删除 auto_core.symmetric，对称拓展只在 assembly.symmetric 设置")
+            check(auto, {"types", "max_per_type", "pick_mode", "all_sites", "pick_seed", "splice",
+                         "include_h_contacts", "max_severe_clashes", "prefer_c2",
                          "enumerate_ez", "max_stereoisomers", "preserve_assigned_stereo", "initial_clash_scale",
                          "join_bond_type", "double_bond_only", "dedupe_cores", "open_bond_type", "opposite_units",
                          "dedupe_site_pairs", "ff_filter", "xtb_filter"}, "auto_core")
-            boolean_fields(auto, ("all_sites", "symmetric", "double_bond_only", "dedupe_cores",
+            boolean_fields(auto, ("all_sites", "prefer_c2", "include_h_contacts", "double_bond_only", "dedupe_cores",
                                   "dedupe_site_pairs", "opposite_units", "enumerate_ez",
                                   "preserve_assigned_stereo"), "auto_core")
             limit = auto.get("max_stereoisomers", 32)
@@ -280,10 +338,10 @@ class ControlFileRunner:
                 raise ControlFileError("auto_core.pick_mode 需要 best、sequential 或 random")
             if auto.get("double_bond_only") and auto.get("join_bond_type") == 1:
                 raise ControlFileError("auto_core.double_bond_only 与 join_bond_type 冲突")
-            if "symmetric" in auto and "symmetric" in assembly and auto["symmetric"] != assembly["symmetric"]:
-                raise ControlFileError("auto_core.symmetric 与 assembly.symmetric 冲突")
-            for key, cls in (("ff_filter", FfFilterConfig), ("xtb_filter", XtbFilterConfig)):
-                check(auto.get(key, {}), {f.name for f in fields(cls)}, f"auto_core.{key}")
+            clashes = auto.get("max_severe_clashes", 0)
+            if type(clashes) is not int or clashes < 0:
+                raise ControlFileError("auto_core.max_severe_clashes 必须是非负整数")
+            check_geometry(auto, "auto_core")
         levels = assembly.get("layers", 2)
         levels = levels if isinstance(levels, list) else [levels]
         if not levels or any(type(n) is not int or n < 0 for n in levels):
@@ -292,16 +350,8 @@ class ControlFileRunner:
             cfg = self._make_config(layers=level)
             selection.validate(cfg)
             templates.validate_rules(cfg)
-            if isinstance(auto, dict) and auto.get("open_bond_type"):
-                first = templates.rule_at(cfg, "L", 1).get("bond_order", 0)
-                if any(order not in (0, auto["open_bond_type"]) for order in (cfg.splice.bond_type, first)):
-                    raise ControlFileError("auto_core.open_bond_type 与第一层键级冲突")
             if not level and cfg.symmetric:
                 raise ControlFileError("symmetric=true 需要 layers >= 1")
-            if any(x.enabled and y.enabled for x, y in (
-                (cfg.ff_filter, cfg.xtb_filter), (cfg.core_ff_filter, cfg.core_xtb_filter)
-            )):
-                raise ControlFileError("同一步不能同时启用 ff_filter 和 xtb_filter")
 
     @staticmethod
     def _resolve(path: str | None) -> Path | None:
@@ -395,14 +445,15 @@ class ControlFileRunner:
         else:
             needed = {str(x) for x in spec}
         assembly = self.control.get("assembly") or {}
-        core = assembly.get("core") or {}
-        if isinstance(core, dict):
-            needed.update(str(x) for x in core.get("units", []) or [])
-        needed.update(str(x) for x in assembly.get("fragment_ids", []) or [])
+        # Downstream references must never enlarge the automatic core pool.
+        core = self.control.get("manual_core") or {}
+        required = {str(x) for x in core.get("units", [])}
+        required.update(str(x) for x in assembly.get("fragment_ids") or [])
         for ids in assembly.get("roles", {}).values():
-            needed.update(str(x) for x in ids)
-        if spec == "input" and needed - self._input_ids:
-            raise ControlFileError(f"以下片段不属于本次 CSV {sorted(needed - self._input_ids)}")
+            required.update(str(x) for x in ids)
+        if spec == "input" and required - needed:
+            raise ControlFileError(f"以下片段不属于本次 CSV {sorted(required - needed)}")
+        needed.update(required)
         imported: list[str] = []
         for fragment_id in sorted(needed):
             fragment = source.get_fragment(fragment_id)
@@ -420,30 +471,23 @@ class ControlFileRunner:
         assembly = dict(self.control.get("assembly") or {})
         if layers is not None:
             assembly["layers"] = int(layers)
-        # auto_core 模式不需要显式 core
-        if core is not None:
-            assembly["core"] = {
-                "core_id": core.core_id,
-                "units": list(core.units),
-                "joins": [list(j) for j in core.joins],
-                "join_bond_type": core.join_bond_type,
-                "open_sites": list(core.open_sites or []),
-            }
-        config = assembly_config_from_dict(assembly)
-        # auto_core 自己的过滤器只作用于 core join；assembly 的过滤器只作用于后续层。
-        # 没有 auto_core 的显式 core 仍沿用旧行为（assembly 过滤器同时作用于 core）。
         auto = self.control.get("auto_core")
-        if isinstance(auto, dict):
-            if "symmetric" in auto:
-                config.symmetric = bool(auto.get("symmetric"))
-            config.core_xtb_filter = xtb_filter_config_from_dict(auto.get("xtb_filter"))
-            config.core_ff_filter = ff_filter_config_from_dict(auto.get("ff_filter"))
-        elif not auto:
-            if "core_xtb_filter" not in assembly and "core_ff_filter" not in assembly:
-                config.core_xtb_filter = replace(config.xtb_filter)
-                config.core_ff_filter = replace(config.ff_filter)
-        if self.control.get("run_id"):
-            config.run_id = str(self.control["run_id"])
+        manual = self.control.get("manual_core", {})
+        settings = auto if isinstance(auto, dict) and auto else manual
+        final = self.control.get("final", {})
+        snapshot = {
+            **assembly,
+            **{k: final[k] for k in _FINAL_FIELDS if k in final},
+            **{"final_" + k: final[k] for k in _FINAL_ONLY if k in final},
+            "core": manual,
+            "core_splice": settings.get("splice"),
+            "core_ff_filter": settings.get("ff_filter"),
+            "core_xtb_filter": settings.get("xtb_filter"),
+            "run_id": self.control.get("run_id", ""),
+        }
+        config = assembly_config_from_dict(snapshot)
+        if core is not None:
+            config.core = core
         return config
 
     def run(self) -> ControlRunReport:
@@ -499,39 +543,30 @@ class ControlFileRunner:
             jobs: list[tuple[str | None, int | None, AssemblyConfig]] = []
             prepared = {}
             if auto:
-                raw_types = auto.get("types", ["single", "double"]) if isinstance(auto, dict) else ["single", "double"]
-                if isinstance(raw_types, str):
-                    raw_types = [raw_types]
-                types = tuple(raw_types)
-                raw_limit = auto.get("max_per_type", 1) if isinstance(auto, dict) else 1
-                if raw_limit in ("all", "*", None):
-                    max_per_type = None
-                else:
-                    max_per_type = int(raw_limit)
-                all_sites = bool(auto.get("all_sites", False)) if isinstance(auto, dict) else False
-                pick_mode = str(auto.get("pick_mode", "best")) if isinstance(auto, dict) else "best"
-                pick_seed = int(auto.get("pick_seed", 0)) if isinstance(auto, dict) else 0
-                join_bond_type = int(auto.get("join_bond_type", 0) or 0) if isinstance(auto, dict) else 0
-                if isinstance(auto, dict) and auto.get("double_bond_only"):
-                    join_bond_type = 2
-                dedupe_cores = bool(auto.get("dedupe_cores", True)) if isinstance(auto, dict) else True
-                preparation = CorePreparation(
-                    self._make_config(layers=layer_values[0]), auto if isinstance(auto, dict) else {},
-                    report.core_preparation, report.skipped_runs,
-                )
+                options = auto if isinstance(auto, dict) else {}
+                raw_types = options.get("types", ["single", "double"])
+                raw_limit = options.get("max_per_type", 1)
+                join = 2 if options.get("double_bond_only") else options.get("join_bond_type", 0)
+                preparation = CorePreparation(options, report.core_preparation, report.skipped_runs)
+                # Explicitly requested arms are available to the assembly engine only.
+                pool = self.control.get("fragments")
+                core_library = library
+                if isinstance(pool, list):
+                    core_library = FragmentLibrary(library.get(fid) for fid in sorted(set(map(str, pool))))
                 cores = AutoCoreSelector(
-                    library,
+                    core_library,
                     preparation=preparation,
-                    types=types,
-                    max_per_type=max_per_type,
-                    all_sites=all_sites,
-                    pick_mode=pick_mode,
-                    pick_seed=pick_seed,
-                    join_bond_type=join_bond_type,
-                    dedupe_cores=dedupe_cores, splice=splice_config_from_dict(assembly.get("splice")),
-                    dedupe_site_pairs=auto.get("dedupe_site_pairs", True) if isinstance(auto, dict) else True,
-                    open_bond_type=int(auto.get("open_bond_type", 0)) if isinstance(auto, dict) else 0,
-                    opposite_units=bool(auto.get("opposite_units", False)) if isinstance(auto, dict) else False,
+                    types=(raw_types,) if isinstance(raw_types, str) else tuple(raw_types),
+                    max_per_type=None if raw_limit in ("all", "*", None) else raw_limit,
+                    all_sites=options.get("all_sites", False),
+                    pick_mode=options.get("pick_mode", "best"),
+                    pick_seed=options.get("pick_seed", 0),
+                    join_bond_type=join,
+                    dedupe_cores=options.get("dedupe_cores", True),
+                    splice=preparation.splice,
+                    dedupe_site_pairs=options.get("dedupe_site_pairs", True),
+                    open_bond_type=options.get("open_bond_type", 0),
+                    opposite_units=options.get("opposite_units", False),
                 ).select()
                 prepared = preparation.seeds
                 if not cores:

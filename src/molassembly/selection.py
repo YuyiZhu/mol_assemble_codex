@@ -35,8 +35,8 @@ def balanced(items: Iterable[T], key: Callable[[T], str], strategy: str) -> list
 
 
 def validate(cfg: AssemblyConfig) -> None:
-    for obj in (cfg, cfg.assess, cfg.splice, cfg.ff_filter, cfg.xtb_filter,
-                cfg.core_ff_filter, cfg.core_xtb_filter):
+    for obj in (cfg, cfg.assess, cfg.splice, cfg.core_splice, cfg.ff_filter, cfg.xtb_filter,
+                cfg.core_ff_filter, cfg.core_xtb_filter, cfg.final_ez_ff, cfg.final_ez_xtb):
         for key, value in vars(obj).items():
             default = getattr(type(obj), key, None)
             if isinstance(default, bool) and not isinstance(value, bool):
@@ -45,8 +45,22 @@ def validate(cfg: AssemblyConfig) -> None:
                 raise ValueError(f"{key} 需要整数")
             if type(default) is float and (type(value) not in (int, float) or not math.isfinite(value)):
                 raise ValueError(f"{key} 需要有限数值")
-    if cfg.layers < 0 or cfg.n_workers < 0 or cfg.splice.torsion_samples < 0:
-        raise ValueError("layers、n_workers、torsion_samples 均不能为负")
+    for stage, splice in (("core", cfg.core_splice), ("assembly", cfg.splice)):
+        if splice.torsion_samples < 0 or splice.target_bond_length <= 0:
+            raise ValueError(f"{stage}.splice 的 torsion_samples 不能为负，target_bond_length 必须为正")
+        if splice.sample_select not in ("energy", "geometry"):
+            raise ValueError(f"{stage}.splice.sample_select 应为 geometry 或 energy")
+    for stage, ff, xtb in (("core", cfg.core_ff_filter, cfg.core_xtb_filter),
+                           ("assembly", cfg.ff_filter, cfg.xtb_filter),
+                           ("final", cfg.final_ez_ff, cfg.final_ez_xtb)):
+        if ff.enabled and xtb.enabled:
+            raise ValueError(f"{stage} 同一步不能同时启用力场和 xTB")
+    for name in ("core_max_dihedral_deg", "arm_max_dihedral_deg"):
+        value = getattr(cfg, "final_" + name)
+        if value is not None and (type(value) not in (int, float) or not 0 <= value <= 180):
+            raise ValueError(f"final.{name} 必须为 null 或 0 至 180 度")
+    if cfg.layers < 0 or cfg.n_workers < 0:
+        raise ValueError("layers、n_workers 均不能为负")
     if cfg.assess.relax and (cfg.assess.relax_max_iters < 1 or cfg.assess.relax_radius < 0):
         raise ValueError("relax_max_iters 至少为 1，relax_radius 不能为负")
     if cfg.splice.bond_type not in (0, 1, 2) or cfg.core.join_bond_type not in (0, 1, 2):
@@ -64,8 +78,6 @@ def validate(cfg: AssemblyConfig) -> None:
         raise ValueError("sampling_strategy 应为 stratified 或 ordered")
     if cfg.growth_site_strategy not in ("first", "farthest", "all"):
         raise ValueError("growth_site_strategy 应为 first、farthest 或 all")
-    if cfg.splice.sample_select not in ("energy", "geometry"):
-        raise ValueError("splice.sample_select 应为 geometry 或 energy")
     for name in ("max_conformers_per_product", "max_stereoisomers", "chunk_size"):
         if getattr(cfg, name) < 1:
             raise ValueError(f"{name} 必须是正整数")
@@ -77,6 +89,19 @@ def validate(cfg: AssemblyConfig) -> None:
         raise ValueError("verify_3d_c2 需要 symmetric=true 和正的 c2_3d_tolerance")
     if not cfg.store_intermediates and cfg.layers > 0:
         raise ValueError("store_intermediates=False 会破坏装配树与回放")
+
+
+def check_xtb_programs(cfg: AssemblyConfig, *, prepared: bool) -> None:
+    """Check each active stage's own binary, even when several use xTB."""
+    from . import prep
+
+    for stage, active, xtb in (
+        ("core", not prepared, cfg.core_xtb_filter),
+        ("assembly", cfg.layers > 0, cfg.xtb_filter),
+        ("final", cfg.enumerate_ez, cfg.final_ez_xtb),
+    ):
+        if active and xtb.enabled and not prep.xtb_available(xtb.xtb_bin):
+            raise ValueError(f"{stage} 启用了 xTB，但 xTB 不可用：{xtb.xtb_bin!r}")
 
 
 def limit_tasks(tasks, cfg, stats):
@@ -139,8 +164,7 @@ def _refine_stereo(mol, cfg, stats):
     """Rotating a geometric isomer invalidates the last optimized coordinates."""
     from .sampling import SampleCandidate, select_best_sample
 
-    ff = cfg.ff_filter if cfg.layers else cfg.core_ff_filter
-    xtb = cfg.xtb_filter if cfg.layers else cfg.core_xtb_filter
+    ff, xtb = cfg.final_ez_ff, cfg.final_ez_xtb
     if not (ff.enabled or xtb.enabled):
         return mol
     sample = select_best_sample(
@@ -155,21 +179,19 @@ def _refine_stereo(mol, cfg, stats):
 
 def final_filters(state, report, cfg, stats):
     """Recheck optional hard dihedral cutoffs after later joins and relaxation."""
-    if not any(f.enabled for f in (cfg.core_ff_filter, cfg.core_xtb_filter, cfg.ff_filter, cfg.xtb_filter)):
+    if cfg.final_core_max_dihedral_deg is None and cfg.final_arm_max_dihedral_deg is None:
         return True
     mol = chem.load_molblock(report.relaxed_molblock or state["molblock"])
     checks = []
     for i, (a, b) in enumerate(state.get("junctions", [])):
         is_core = i == 0 and len(cfg.core.units) == 2
-        ff, xtb = (cfg.core_ff_filter, cfg.core_xtb_filter) if is_core else (cfg.ff_filter, cfg.xtb_filter)
-        if not (ff.enabled or xtb.enabled):
+        limit = cfg.final_core_max_dihedral_deg if is_core else cfg.final_arm_max_dihedral_deg
+        if limit is None:
             continue
-        method = "ff" if ff.enabled else "xtb"
-        limit = (ff if ff.enabled else xtb).max_dihedral_deg
         angle, kind = chem.junction_dihedral(mol, a, b)
-        checks.append({"atoms": [a, b], "angle": angle, "definition": kind, "max": limit, "method": method})
+        checks.append({"atoms": [a, b], "angle": angle, "definition": kind, "max": limit,
+                       "stage": "core" if is_core else "arm"})
         if angle is not None and (not math.isfinite(angle) or angle > limit):
-            stats[method + "_rejected"] += 1
             stats["final_dihedral_rejected"] = stats.get("final_dihedral_rejected", 0) + 1
             return False
     report.details["final_filters"] = checks

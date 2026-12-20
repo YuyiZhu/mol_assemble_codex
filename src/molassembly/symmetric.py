@@ -36,7 +36,7 @@ import numpy as np
 from rdkit import Chem
 
 from . import assess, chem, provenance, selection, stereo, templates
-from .config import AssemblyConfig, CoreSpec, PrepConfig, SpliceConfig, config_to_dict
+from .config import AssemblyConfig, AssessConfig, CoreSpec, PrepConfig, SpliceConfig, config_to_dict
 from .core_preparation import CorePreparation, with_open_sites
 from .db import Database
 from .fragments import FragmentLibrary
@@ -97,20 +97,20 @@ def _prepare_core(
 
     if len(units) == 2:
         if core.open_sites is not None:
-            seed = provenance.build_core(core, library, config.splice)
+            seed = provenance.build_core(core, library, config.core_splice)
             if not seed.ok or seed.mol is None:
                 raise ValueError(f"核心构建失败：{seed.error}")
             if not _symmetric_open_pair(seed.mol, seed.open_sites):
                 raise ValueError("两片段 core.open_sites 指定的位点不对称")
             return seed, core
-        probe = provenance.build_core(replace(core, open_sites=None), library, config.splice)
+        probe = provenance.build_core(replace(core, open_sites=None), library, config.core_splice)
         if not probe.ok or probe.mol is None:
             raise ValueError(f"核心构建失败：{probe.error}")
         candidates: list[tuple[float, list[int]]] = []
         sites = list(probe.available_sites)
         groups: dict[tuple[int, int], list[int]] = defaultdict(list)
         for idx, site in enumerate(sites):
-            if templates.parent_order(probe.mol, site.atom_idx, templates.rule_at(config, "L", 1), config):
+            if chem.coupling_order(probe.mol.GetAtomWithIdx(site.atom_idx), config.core_splice.allow_unsaturated_2h_as_1h):
                 groups[(site.symmetry_rank, site.h_count)].append(idx)
         for key in sorted(groups):
             items = sorted(groups[key])
@@ -122,7 +122,7 @@ def _prepare_core(
                     candidates.append((dist, [items[i], items[j]]))
         for _, pair in sorted(candidates, key=lambda item: (-item[0], item[1])):
             trial = replace(core, open_sites=pair)
-            seed = provenance.build_core(trial, library, config.splice)
+            seed = provenance.build_core(trial, library, config.core_splice)
             if seed.ok and seed.mol is not None and _symmetric_open_pair(seed.mol, seed.open_sites):
                 return seed, trial
         raise ValueError(
@@ -135,7 +135,7 @@ def _prepare_core(
             groups: dict[tuple[int, int], list[tuple[int, SiteSpec]]] = defaultdict(list)
             frag_mol = chem.load_molblock(frag.molblock)
             for idx, site in enumerate(frag.sites):
-                if templates.parent_order(frag_mol, site.atom_idx, templates.rule_at(config, "L", 1), config):
+                if chem.coupling_order(frag_mol.GetAtomWithIdx(site.atom_idx), config.core_splice.allow_unsaturated_2h_as_1h):
                     groups[(site.symmetry_rank, site.h_count)].append((idx, site))
             best: tuple[float, list[int]] | None = None
             for key in sorted(groups):
@@ -164,7 +164,7 @@ def _prepare_core(
             if left.symmetry_rank != right.symmetry_rank or left.h_count != right.h_count:
                 raise ValueError("symmetric core.open_sites 不是对称等价位点（rank/H 数不同）")
 
-    seed = provenance.build_core(core, library, config.splice)
+    seed = provenance.build_core(core, library, config.core_splice)
     if not seed.ok or seed.mol is None:
         raise ValueError(f"核心构建失败：{seed.error}")
     if not _symmetric_open_pair(seed.mol, seed.open_sites):
@@ -621,7 +621,7 @@ class SymmetricJobSearch:
     def _assess_arm(self, rec, mol, history):
         if self.config.assess_intermediates:
             rec.assessment = assess.assess_molecule(
-                mol, replace(self.config.assess, relax=False), junctions=history,
+                mol, AssessConfig(), junctions=history,
                 context={"layer": rec.layer, "bond_type": rec.bond_type,
                          "n_fragments": len(history) + 1},
             )
@@ -884,22 +884,7 @@ def run_symmetric_assembly(
     try:
         selection.validate(config)
         templates.validate_rules(config, library)
-        if config.xtb_filter.enabled and config.ff_filter.enabled:
-            raise ValueError("xtb_filter 与 ff_filter 不能同时启用，请只选择一种每层过滤方式")
-        if config.core_xtb_filter.enabled and config.core_ff_filter.enabled:
-            raise ValueError("auto_core 的 xtb_filter 与 ff_filter 不能同时启用")
-        if (config.xtb_filter.enabled or config.core_xtb_filter.enabled):
-            from . import prep as prep_mod
-
-            xtb_bin = (
-                config.core_xtb_filter.xtb_bin
-                if config.core_xtb_filter.enabled else config.xtb_filter.xtb_bin
-            )
-            if not prep_mod.xtb_available(xtb_bin):
-                raise ValueError(
-                    "xtb_filter 已启用，但 xTB 不可用："
-                    f"{xtb_bin!r}（请安装 xTB 或关闭 xtb_filter）"
-                )
+        selection.check_xtb_programs(config, prepared=prepared_core is not None)
         if not library:
             raise ValueError("片段库为空")
         if config.layers <= 0:
@@ -919,14 +904,14 @@ def run_symmetric_assembly(
         if (
             prepared_core is None and (config.core_xtb_filter.enabled or config.core_ff_filter.enabled)
             and seed.join_junction is not None
-            and str(config.splice.sample_select).lower() == "energy"
+            and str(config.core_splice.sample_select).lower() == "energy"
         ):
             from . import sampling as sampling_mod
 
             selected = sampling_mod.sample_cores(
                 core_spec,
                 library,
-                config.splice,
+                config.core_splice,
                 xtb_filter=config.core_xtb_filter,
                 ff_filter=config.core_ff_filter,
                 counters=counters,
@@ -999,7 +984,7 @@ def run_symmetric_assembly(
             seed.exact_mass = float(props["exact_mass"])
             seed.n_atoms = int(props["n_atoms"])
             seed.n_heavy_atoms = int(props["n_heavy_atoms"])
-        open_h = [_site_h_count(seed.mol, s, config.splice.allow_unsaturated_2h_as_1h) for s in seed.open_sites]
+        open_h = [_site_h_count(seed.mol, s, config.core_splice.allow_unsaturated_2h_as_1h) for s in seed.open_sites]
         if 0 in open_h or len(set(open_h)) != 1:
             raise ValueError(f"core 两个对称开放位点的 H 数不一致：{open_h}")
         if progress:
@@ -1035,7 +1020,7 @@ def run_symmetric_assembly(
         )
         if config.assess_intermediates:
             core_rec.assessment = assess.assess_molecule(
-                seed.mol, replace(config.assess, relax=False), junctions=selection.seed_junctions(seed)
+                seed.mol, AssessConfig(), junctions=selection.seed_junctions(seed)
             )
             counters["assessed"] += 1
         pid = db.insert_product(core_rec)
@@ -1105,7 +1090,7 @@ def _auto_open_pairs(base, seed, cfg, unit_size, open_bond_type, opposite_units,
     groups = defaultdict(list)
     for idx, site in enumerate(seed.available_sites):
         order = chem.coupling_order(seed.mol.GetAtomWithIdx(site.atom_idx), cfg.allow_unsaturated_2h_as_1h)
-        if order and open_bond_type in (0, order) and cfg.bond_type in (0, order):
+        if order and open_bond_type in (0, order):
             groups[(ranks[site.atom_idx], order)].append((idx, site.atom_idx))
     # Each invocation sees exactly one prepared stereoisomer. Keep the two
     # marked atoms on the *same* graph so e.g. ortho/meta/para stay distinct.
@@ -1124,7 +1109,7 @@ def _auto_open_pairs(base, seed, cfg, unit_size, open_bond_type, opposite_units,
             # Swappability above makes the ordered key independent of pair order.
             classes[key if dedupe_site_pairs else (i, j)].append((i, j, a, b, _distance(seed.mol, a, b)))
 
-    prefer_c2 = preparation is not None and preparation.cfg.verify_3d_c2
+    prefer_c2 = preparation is not None and preparation.prefer_c2
 
     def rank(pair):
         i, j, a, b, distance = pair
