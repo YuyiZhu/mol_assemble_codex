@@ -1,0 +1,218 @@
+"""The same selected E/Z geometry must reach every run and survive provenance replay."""
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+from rdkit import Chem
+from rdkit.Chem import rdMolTransforms
+
+from molassembly import chem, prep, provenance, stereo
+from molassembly.control import ControlFileRunner
+from molassembly.core_preparation import check_optimization
+from molassembly.db import Database
+from molassembly.fragments import FragmentLibrary
+
+
+def config(tmp_path, ring="C1COCCO1"):
+    path = tmp_path / "input.csv"
+    path.write_text(f"id,smiles\nring,{ring}\ncap,O=C1NC(=O)CC(=O)N1\n")
+    return {
+        "input_csv": str(path), "prod_db": str(tmp_path / "products.db"), "fragments": "input",
+        "ingest": {"method": "ff", "id_col": "id", "workers": 1, "strict": True},
+        "auto_core": {
+            "types": ["double"], "join_bond_type": 2, "open_bond_type": 2, "opposite_units": True,
+            "all_sites": True, "max_per_type": "all", "enumerate_ez": True, "max_stereoisomers": 32,
+            "preserve_assigned_stereo": True, "xtb_filter": {"enabled": True, "gfn": "2", "max_dihedral_deg": 90},
+        },
+        "assembly": {
+            "symmetric": True, "layers": 1, "fragment_ids": ["cap"], "splice": {"bond_type": 2},
+            "enumerate_ez": True, "dedupe_against_db": False, "n_workers": 1,
+        },
+    }
+
+
+def run(tmp_path, cfg):
+    path = tmp_path / "cfg.json"
+    path.write_text(json.dumps(cfg))
+    return ControlFileRunner(path).run()
+
+
+@pytest.fixture
+def xtb(monkeypatch):
+    calls = []
+
+    def optimize(mol, cfg):
+        assert cfg.xtb_gfn == "2"
+        calls.append(chem.mol_properties(mol)["smiles"])
+        out = Chem.Mol(mol)
+        conf = out.GetConformer()
+        for i, xyz in enumerate(conf.GetPositions()):
+            conf.SetAtomPosition(i, xyz + [10., 0., 0.])
+        return out, -100.0 - len(calls), "test", ""
+
+    monkeypatch.setattr(prep, "xtb_available", lambda _: True)
+    monkeypatch.setattr(prep, "optimize_with_xtb", optimize)
+    return calls
+
+
+@pytest.mark.parametrize("symmetric, mode", [(True, "energy"), (False, "geometry")])
+def test_both_isomers_optimized_once_before_multiple_sites(tmp_path, xtb, symmetric, mode):
+    cfg = config(tmp_path)
+    cfg["assembly"]["symmetric"] = symmetric
+    cfg["assembly"]["splice"]["sample_select"] = mode
+    cfg["parallel_runs"] = 2 if symmetric else 1
+    report = run(tmp_path, cfg)
+    assert report.ok, report.error
+    assert len(xtb) == len(set(xtb)) == 2
+    assert len(report.run_ids) == 6 and report.products
+    assert report.core_preparation["structures"] == 1
+    assert report.core_preparation["optimizations"] == {"xtb_opt": 2}
+    assert {s["core"]["ez"][0]["label"] for s in report.run_summaries} == {"E", "Z"}
+    with Database(cfg["prod_db"], create=False) as db:
+        library = FragmentLibrary(db.list_fragments(limit=None))
+        roots = list(db.list_products(kind="core"))
+        assert len({c.inchi_key for c in roots}) == 2
+        assert {json.loads(c.seed_json)["ez"][0]["label"] for c in roots} == {"E", "Z"}
+        for c in roots:
+            seed = json.loads(c.seed_json)
+            assert seed["double_stereo"] and seed["optimization"]["xtb_version"] == "test"
+            m = chem.load_molblock(c.molblock)
+            assert m.GetConformer().GetPositions()[:, 0].mean() > 5
+            assert not stereo.mismatched_bonds(m)
+            assert provenance.replay_product(db, library, c.product_id).ok
+        for product in report.products:
+            assert provenance.replay_product(db, library, product.product_id).ok
+            assert not json.loads(product.seed_json or "{}").get("double_stereo")
+
+
+def test_later_substitution_unlocks_ez(tmp_path, xtb):
+    cfg = config(tmp_path, "C1CCCC1")
+    cfg["auto_core"]["all_sites"] = False
+    report = run(tmp_path, cfg)
+    assert report.ok and len(xtb) == 1 and len(report.products) == 2
+    assert all(json.loads(p.seed_json)["double_stereo"] for p in report.products)
+    with Database(cfg["prod_db"], create=False) as db:
+        core, = db.list_products(kind="core")
+        assert json.loads(core.seed_json)["double_stereo"] == []
+
+
+@pytest.mark.parametrize("preserve, expected", [(True, 1), (False, 2)])
+def test_explicit_alkene_and_replay(tmp_path, preserve, expected):
+    cfg = config(tmp_path, "F/C=C/F")
+    cfg["fragments"] = ["ring"]
+    cfg["auto_core"] = {"types": ["single"], "max_per_type": "all", "preserve_assigned_stereo": preserve}
+    cfg["assembly"] = {"layers": 0, "enumerate_ez": False}
+    report = run(tmp_path, cfg)
+    assert report.ok and len(report.products) == expected, report.error
+    assert "F/C=C/F" in {p.smiles for p in report.products}
+    with Database(cfg["prod_db"], create=False) as db:
+        library = FragmentLibrary(db.list_fragments(limit=None))
+        assert all(provenance.replay_product(db, library, p.product_id).ok for p in report.products)
+
+
+def test_core_cap_and_independent_switches(tmp_path, xtb):
+    cfg = config(tmp_path)
+    cfg["auto_core"].update(max_stereoisomers=1, all_sites=False)
+    cfg["assembly"]["enumerate_ez"] = False
+    report = run(tmp_path, cfg)
+    assert report.ok and len(xtb) == 1 and len(report.products) == 1
+    assert report.core_preparation["stereo_truncated"] and report.core_preparation["truncated_cores"]
+    cfg["auto_core"]["enumerate_ez"] = False
+    cfg["assembly"]["enumerate_ez"] = True
+    report = run(tmp_path, cfg)
+    assert report.ok and len(xtb) == 2 and len(report.products) == 2
+    assert not report.core_preparation["stereo_truncated"]
+
+
+def test_clash_before_xtb(tmp_path, xtb):
+    cfg = config(tmp_path)
+    cfg["auto_core"]["initial_clash_scale"] = 1.0
+    report = run(tmp_path, cfg)
+    assert not report.ok and not xtb
+    assert report.core_preparation["rejected"] == 2
+    assert all("严重碰撞" in entry["error"] for entry in report.skipped_runs)
+
+
+@pytest.mark.parametrize("failure", ["topology", "convergence", "inversion"])
+def test_failed_variant_does_not_hide_other_isomer(tmp_path, xtb, monkeypatch, failure):
+    cfg = config(tmp_path)
+    good = prep.optimize_with_xtb
+
+    def optimized(mol, options):
+        trial = good(mol, options)
+        if len(xtb) == 1:
+            if failure == "convergence":
+                return None, None, "", "未收敛"
+            if failure == "topology":
+                trial[0].GetConformer().SetAtomPosition(0, (40., 20., 30.))
+            if failure == "inversion":
+                b = next(b for b in trial[0].GetBonds() if b.GetBondType() == Chem.BondType.DOUBLE)
+                x, y = b.GetStereoAtoms()
+                args = trial[0].GetConformer(), x, b.GetBeginAtomIdx(), b.GetEndAtomIdx(), y
+                rdMolTransforms.SetDihedralDeg(*args, 180 + rdMolTransforms.GetDihedralDeg(*args))
+        return trial
+
+    monkeypatch.setattr(prep, "optimize_with_xtb", optimized)
+    report = run(tmp_path, cfg)
+    assert report.ok and len(xtb) == 2 and len(report.run_ids) == 3
+    assert report.core_preparation["rejected"] == 1
+    assert {"topology": "断键", "convergence": "未收敛", "inversion": "翻转"}[failure] in report.skipped_runs[0]["error"]
+
+
+def test_detect_new_bond_from_xyz_even_if_original_graph_is_unchanged(mol_from_smiles):
+    original = mol_from_smiles("CCCC")
+    mol = Chem.Mol(original)
+    xyz = np.asarray(mol.GetConformer().GetPositions())
+    mol.GetConformer().SetAtomPosition(3, xyz[0] + [0., 1.5, 0.])
+    with pytest.raises(ValueError, match="新增键 .+0, 3"):
+        check_optimization(original, mol)
+
+
+def test_reenumeration_preserves_chiral_centers_and_checks_reflections(mol_from_smiles):
+    original = mol_from_smiles("F/C=C/[C@H](Cl)C")
+    reopened = stereo.clear_alkene_assignments(original)
+    variants = list(stereo.variants(reopened, True, 32))
+    assert len(variants) == 2
+    for variant in variants:
+        mol = variant.mol
+        assert "@" in chem.mol_properties(mol)["smiles"]
+        check_optimization(mol, mol)
+        reflected = Chem.Mol(mol)
+        for i, xyz in enumerate(reflected.GetConformer().GetPositions()):
+            reflected.GetConformer().SetAtomPosition(i, xyz * [-1., 1., 1.])
+        with pytest.raises(ValueError, match="手性中心"):
+            check_optimization(mol, reflected)
+
+
+def test_ranking_uses_optimized_geometry(tmp_path, xtb, monkeypatch):
+    cfg = config(tmp_path)
+    cfg["auto_core"]["max_per_type"] = 1
+    from molassembly import symmetric
+    before = symmetric._distance
+    distances = []
+
+    def record(mol, a, b):
+        assert mol.GetConformer().GetPositions()[:, 0].mean() > 5
+        distances.append(before(mol, a, b))
+        return distances[-1]
+
+    monkeypatch.setattr(symmetric, "_distance", record)
+    report = run(tmp_path, cfg)
+    assert report.ok and len(xtb) == 2 and len(distances) == 6
+    assert len(report.run_ids) == 1 and report.core_preparation["site_pairs"] == 6
+    with Database(cfg["prod_db"], create=False) as db:
+        root, = db.list_products(kind="core")
+        atoms = [s.atom_idx for s in root.open_sites]
+        assert before(chem.load_molblock(root.molblock), *atoms) == pytest.approx(max(distances), abs=0.0002)
+
+
+@pytest.mark.parametrize("field, value", [
+    ("max_stereoisomers", 0), ("max_stereoisomers", True), ("preserve_assigned_stereo", "true"),
+    ("enumerate_ez", 1), ("initial_clash_scale", 0), ("initial_clash_scale", 1.5),
+])
+def test_invalid_options_preflight(tmp_path, field, value):
+    cfg = config(tmp_path)
+    cfg["auto_core"][field] = value
+    report = run(tmp_path, cfg)
+    assert not report.ok and field in report.error and not Path(cfg["prod_db"]).exists()

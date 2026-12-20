@@ -16,6 +16,7 @@ uv sync --frozen --no-install-project
 |---|---|
 | [double_symmetric_l1.json](double_symmetric_l1.json) | 两个相同核心单元，三处新键全为双键，左右各一层，合并并核验 |
 | [double_symmetric_l1_full.json](double_symmetric_l1_full.json) | 同一任务的完整配置，展开导入、几何、评分、过滤和导出设置，含中文说明及 PNG 预览 |
+| [double_core_ez_xtb.json](double_core_ez_xtb.json) | 需要外部 xTB。用 GFN2-xTB 分别优化 E、Z 核心，拓展后再枚举新增的双键构型 |
 | [donor_pi_acceptor.json](donor_pi_acceptor.json) | 两层双臂，第一层限定噻吩，第二层左右分别限定供体和受体 |
 | [star.json](star.json) | 一个核心接三个臂 |
 | [closure.json](closure.json) | 三个单元首尾闭环 |
@@ -78,6 +79,26 @@ uv sync --frozen --no-install-project
 - `all_sites` 枚举可交换的开放位点对。`dedupe_cores` 合并等价的核心连接，不会删除所有等价开放路径。`max_per_type` 默认每类取 1，`"all"` 表示不限制。`pick_mode` 默认 `"best"`，按开放位点间距降序，也可用 `"sequential"` 或 `"random"` 和 `pick_seed`。
 - 固定核心使用 `assembly.core.units`，例如 `{"units":["hub"],"open_sites":[0,3]}`。两个单元还要用 `"joins":[[0,0]]` 指定各自在原片段中的位点序号。`open_sites` 为核心连接后剩余位点列表中的两个序号。**位点序号从 0 开始，与原子序号是两套编号**。
 - 内置 C–H 规则按有效氢数成键。双方各 1 个有效氢形成单键，双方各 2 个有效氢形成双键。混合键级、甲基和乙基中的 `R–CH2–CH3` 亚甲基不参与这类拼接。末端 `=CH2` 默认视作 1 个有效氢，可通过 `allow_unsaturated_2h_as_1h` 关闭。键级 `0` 自动判断，`1` 或 `2` 只接受匹配位点。
+
+## 核心与终产物的两阶段枚举
+
+在项目根目录运行 [示例](double_core_ez_xtb.json)。它读取 [两个片段](../examples/core_ez_demo.csv)，用力场预处理原始片段，使用外部 GFN2-xTB 优化拼好的核心。终产物采用力场松弛。执行前请确保 `xtb` 在 PATH 中，或修改 `auto_core.xtb_filter.xtb_bin`。
+
+```bash
+.venv/bin/python scripts/run_assembly_from_control.py controls/double_core_ez_xtb.json --validate-only
+.venv/bin/python scripts/run_assembly_from_control.py controls/double_core_ez_xtb.json --quiet
+.venv/bin/python scripts/audit_double_l1.py controls/double_core_ez_xtb.json
+```
+
+1. **拼接和去重**　按位点规则拼接，默认执行 RDKit 化学合法性检查。`dedupe_cores: true` 合并等价连接及重复核心。此时只收集剩余位点。
+2. **核心 E/Z**　`auto_core.enumerate_ez` 默认开启。仅枚举可区分、尚未指定的非环双键。两端取代路径等价的双键不产生额外分支。`preserve_assigned_stereo: true` 保留片段已有构型。设为 false 会重新枚举已指定的非环双键，仍保留手性中心。关闭核心枚举时忽略此选项。
+3. **数量上限**　`auto_core.max_stereoisomers: 32` 对每个核心最多尝试 32 种原始赋值。例如 6 根独立可分辨双键有 64 种组合，只尝试前 32 种，再去重并筛选。需要检查 `summary.json` 中的 `core_preparation.stereo_truncated` 和 `truncated_cores`。若要让全部合格构型和位点进入拓展，设置 `all_sites: true`、`max_per_type: "all"`。后者默认仅取 1 项，限量在优化后生效。
+4. **初始碰撞**　默认只查非键重原子对，排除相隔一至两根键的原子。若距离小于两原子范德华半径之和乘 `auto_core.initial_clash_scale`（默认 0.50），计一次严重碰撞。数量超过 `assembly.assess.max_severe_clashes`（默认 0）时跳过这次优化。是否包含氢沿用 `assembly.assess.include_h_contacts`。初始结构留出松弛空间，最终评估仍使用 `assembly.assess.vdw_scale_severe`。
+5. **分别优化**　启用核心 xTB 或力场过滤器后，每个构型单独优化。优化失败只淘汰该候选。`sample_select: "energy"` 仅在同一立体赋值内比较不同取向。两种过滤器都关闭时直接使用初始坐标。
+6. **优化后核查**　按优化坐标和 1.25 倍共价半径和推断连接，逐原子比较断键和新增键，检查已指定的双键和四面体构型是否翻转，再检查适用的连接二面角。坐标推断不能单独判定所有键级变化，近距离非键接触也可能引起误判。
+7. **开放位点与拓展**　用优化后的核心重新判断位点对称性和空间距离。不同位点方案、不同层数共用同一构型的优化结果。每个入选方案在对应运行中先保存核心节点，再拓展双臂。终产物的 `assembly.enumerate_ez` 和 `assembly.max_stereoisomers` 单独控制最后一次枚举。此时核心中原先两侧等价的双键也可能变得可区分，已经赋值的构型保持不变。
+
+查看 `runs/core_ez_xtb/summary.json`。在 `core_preparation` 中，`structures` 是进入枚举的核心数，`variants` 是枚举去重后的构型数，`accepted` 表示通过几何筛选，`site_pairs` 和 `selected` 分别统计每类限量前后的候选数。没有对称开放位点的构型不会进入拓展。失败原因见 `skipped_runs`。各轮的 `runs[].core.ez` 给出核心阶段的实际 E/Z 标签，`optimization` 记录优化方法、能量和适用的连接角。`-ez1`、`-ez2` 是枚举序号，实际标签请读 `ez`。
 
 ## 分层和搜索
 

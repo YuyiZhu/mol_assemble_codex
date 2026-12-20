@@ -41,7 +41,7 @@
 表,products,7,parent_id,INTEGER,FK · 可空,无,products.product_id ON DELETE NO ACTION,,idx_products_parent_id,直接父节点的 product_id。根节点为 NULL，沿此字段可以逆向回到核心。
 表,products,8,fragment_id,TEXT,可空,无,,fragments.fragment_id（可缺失）,idx_products_fragment_id,当前一步新接入的片段 ID。核心和零层终产物通常为 NULL。完整组成要沿父链追溯。
 表,products,9,seed_fragment_ids_json,TEXT,NN,'[]',,数组元素 → fragments.fragment_id,,核心节点的片段 ID 有序数组，重复 ID 表示多个实例。普通臂节点和终产物通常为空数组。
-表,products,10,smiles,TEXT,NN,'',,,idx_products_smiles,该节点的规范 SMILES。终产物可能包含本次枚举得到的 E/Z 标记。
+表,products,10,smiles,TEXT,NN,'',,,idx_products_smiles,该节点的规范 SMILES。核心和终产物都可能包含本次枚举的 E/Z 标记。
 表,products,11,inchi_key,TEXT,可空,无,,,idx_products_inchi、ux_products_final_inchi,该节点完整 InChIKey。插入时空键存为 SQL NULL，可用 SMILES 作为身份后备。
 表,products,12,molblock,TEXT,NN,'',,,,该节点的三维结构。终产物保存选中的坐标，成功松弛后使用松弛结果。与 SDF 导出的结构相对应。
 表,products,13,formula,TEXT,NN,'',,,idx_products_formula,该节点分子式。
@@ -57,7 +57,7 @@
 表,products,23,side,TEXT,NN,'',,,,本次生长的一侧，L 为左臂，R 为右臂，核心及没有生长步骤的节点通常为空串。
 表,products,24,atom_sources_json,TEXT,NN,'[]',,每段首项 → fragments.fragment_id,,当前节点原子来源的游程编码数组，按节点原子顺序展开，可回溯片段及其原始原子。
 表,products,25,open_sites_json,TEXT,NN,'[]',,,,"当前节点保存的开放位点数组。每项为 [重原子序号, 代表氢序号, 侧别]，按当前 MolBlock 编号。终产物通常为空数组。"
-表,products,26,seed_json,TEXT,NN,'',,,,核心构建配方或额外回放信息。终产物可含 double_stereo。无附加信息时可以是空串。
+表,products,26,seed_json,TEXT,NN,'',,,,核心构建配方或额外回放信息。核心和终产物可含 double_stereo。无附加信息时可以是空串。
 表,products,27,status,TEXT,NN,'',,,idx_products_status,节点状态。核心通常为 core，未评估的臂为 intermediate。已评分节点可为 pass、warn、reject。筛选终产物时还要限定 kind。
 表,products,28,score_total,REAL,NN,0.0,,,idx_products_score_total,综合评分，通常为 0 到 1。未评分也可写入 0，应结合 assessment_json 判断。
 表,products,29,assessment_json,TEXT,NN,'',,,,评估结果对象，含 scores、metrics、flags、hard_failures、details 等。未评分时通常为空串。

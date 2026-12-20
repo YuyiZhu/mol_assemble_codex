@@ -17,7 +17,8 @@ from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 
 from . import provenance, selection, templates
-from .assembly import AssemblyRunResult, run_assembly
+from .assembly import run_assembly
+from .core_preparation import CorePreparation
 from .config import (
     AssemblyConfig, CoreSpec, AssessConfig, SpliceConfig, FfFilterConfig, XtbFilterConfig,
     IngestConfig,
@@ -47,6 +48,7 @@ class ControlRunReport:
     run_ids: list[str] = field(default_factory=list)
     imported_fragments: list[str] = field(default_factory=list)
     auto_cores: list[str] = field(default_factory=list)
+    core_preparation: dict = field(default_factory=dict)
     ingest_summary: dict = field(default_factory=dict)
     skipped_runs: list[dict] = field(default_factory=list)
     products: list[ProductRecord] = field(default_factory=list)
@@ -62,6 +64,7 @@ class ControlRunReport:
         return {
             "ok": self.ok, "control": str(self.control_path), "run_ids": self.run_ids,
             "imported_fragments": self.imported_fragments, "auto_cores": self.auto_cores,
+            "core_preparation": self.core_preparation,
             "ingest": self.ingest_summary, "skipped_runs": self.skipped_runs, "runs": self.run_summaries,
             "products": len(self.products), "statuses": self.statuses,
             "unique_structures": len({p.inchi_key or p.smiles for p in self.products}),
@@ -90,13 +93,13 @@ def _is_core_filter_failure(error: str | None) -> bool:
     )
 
 
-def _run_assembly_job(task: tuple[str, str | None, int | None, AssemblyConfig]) -> dict:
+def _run_assembly_job(task) -> dict:
     """子进程入口：打开同一个 prod_db，运行一个独立组合 run。"""
-    target_db, _core_id, _layers, config = task
+    target_db, _core_id, _layers, config, prepared_core = task
     db = Database(Path(target_db), create=False)
     try:
         library = FragmentLibrary(list(db.list_fragments(limit=None)))
-        result = run_assembly(db, library, config)
+        result = run_assembly(db, library, config, prepared_core=prepared_core)
         return {
             "run_id": result.run_id,
             "ok": bool(result.ok),
@@ -249,10 +252,17 @@ class ControlFileRunner:
             raise ControlFileError("缺少 assembly.core.units 或 auto_core")
         if isinstance(auto, dict):
             check(auto, {"types", "max_per_type", "pick_mode", "all_sites", "pick_seed", "symmetric",
+                         "enumerate_ez", "max_stereoisomers", "preserve_assigned_stereo", "initial_clash_scale",
                          "join_bond_type", "double_bond_only", "dedupe_cores", "open_bond_type", "opposite_units",
                          "ff_filter", "xtb_filter"}, "auto_core")
             boolean_fields(auto, ("all_sites", "symmetric", "double_bond_only", "dedupe_cores",
-                                  "opposite_units"), "auto_core")
+                                  "opposite_units", "enumerate_ez", "preserve_assigned_stereo"), "auto_core")
+            limit = auto.get("max_stereoisomers", 32)
+            if type(limit) is not int or limit < 1:
+                raise ControlFileError("auto_core.max_stereoisomers 必须是正整数")
+            scale = auto.get("initial_clash_scale", 0.5)
+            if type(scale) not in (int, float) or not 0 < scale <= 1:
+                raise ControlFileError("auto_core.initial_clash_scale 必须在 (0, 1] 内")
             kinds = auto.get("types", ["single", "double"])
             if isinstance(kinds, str):
                 kinds = [kinds]
@@ -435,10 +445,6 @@ class ControlFileRunner:
             config.run_id = str(self.control["run_id"])
         return config
 
-    def _run_single(self, db: Database, library: FragmentLibrary,
-                    config: AssemblyConfig) -> AssemblyRunResult:
-        return run_assembly(db, library, config)
-
     def run(self) -> ControlRunReport:
         """执行控制文件并返回汇总报告（不抛业务异常）。"""
         report = ControlRunReport(control_path=self.control_path)
@@ -490,6 +496,7 @@ class ControlFileRunner:
                 layer_values = [int(raw_layers)]
 
             jobs: list[tuple[str | None, int | None, AssemblyConfig]] = []
+            prepared = {}
             if auto:
                 raw_types = auto.get("types", ["single", "double"]) if isinstance(auto, dict) else ["single", "double"]
                 if isinstance(raw_types, str):
@@ -507,8 +514,13 @@ class ControlFileRunner:
                 if isinstance(auto, dict) and auto.get("double_bond_only"):
                     join_bond_type = 2
                 dedupe_cores = bool(auto.get("dedupe_cores", True)) if isinstance(auto, dict) else True
+                preparation = CorePreparation(
+                    self._make_config(layers=layer_values[0]), auto if isinstance(auto, dict) else {},
+                    report.core_preparation, report.skipped_runs,
+                )
                 cores = AutoCoreSelector(
                     library,
+                    preparation=preparation,
                     types=types,
                     max_per_type=max_per_type,
                     all_sites=all_sites,
@@ -519,8 +531,10 @@ class ControlFileRunner:
                     open_bond_type=int(auto.get("open_bond_type", 0)) if isinstance(auto, dict) else 0,
                     opposite_units=bool(auto.get("opposite_units", False)) if isinstance(auto, dict) else False,
                 ).select()
+                prepared = preparation.seeds
                 if not cores:
-                    raise ControlFileError("auto_core 未从片段库找到对称 core")
+                    detail = report.skipped_runs[0]["error"] if report.skipped_runs else "无可用的对称连接"
+                    raise ControlFileError(f"auto_core 未找到合格的对称 core，首个原因为 {detail}")
                 report.auto_cores = [core.core_id for core in cores]
                 for core in cores:
                     for layer_value in layer_values:
@@ -549,7 +563,8 @@ class ControlFileRunner:
                 results = []
                 with ProcessPoolExecutor(max_workers=min(parallel_runs, len(jobs))) as pool:
                     futures = {
-                        pool.submit(_run_assembly_job, (str(self.target_db_path), core_id, layers, cfg)): (core_id, layers)
+                        pool.submit(_run_assembly_job, (str(self.target_db_path), core_id, layers,
+                                                       cfg, prepared.get(core_id))): (core_id, layers)
                         for core_id, layers, cfg in jobs
                     }
                     for future in as_completed(futures):
@@ -566,7 +581,7 @@ class ControlFileRunner:
                     report.run_ids.append(str(item["run_id"]))
             else:
                 for core_id, layer_value, config in jobs:
-                    result = self._run_single(target, library, config)
+                    result = run_assembly(target, library, config, prepared_core=prepared.get(core_id))
                     if not result.ok:
                         if auto and _is_core_filter_failure(result.error):
                             report.skipped_runs.append({
@@ -586,7 +601,12 @@ class ControlFileRunner:
             for rid in report.run_ids:
                 info = target.get_run(rid)
                 stats = {k: v for k, v in info["stats"].items() if k != "final_ids"}
-                report.run_summaries.append({"run_id": rid, "core": info["config"]["core"],
+                core = info["config"]["core"]
+                if core["core_id"] in prepared:
+                    seed = json.loads(prepared[core["core_id"]].seed_json)
+                    core = {**core, "ez": seed["ez"], "optimization": seed["optimization"],
+                            "stereo_truncated": seed["stereo_truncated"]}
+                report.run_summaries.append({"run_id": rid, "core": core,
                                              "status": info["status"], "stats": stats})
                 for product in target.iter_products(run_id=rid, kind="product"):
                     if product.status == "reject":

@@ -35,8 +35,9 @@ from typing import Any, Callable, Sequence
 import numpy as np
 from rdkit import Chem
 
-from . import assess, chem, provenance, selection, templates
+from . import assess, chem, provenance, selection, stereo, templates
 from .config import AssemblyConfig, CoreSpec, PrepConfig, SpliceConfig, config_to_dict
+from .core_preparation import CorePreparation, with_open_sites
 from .db import Database
 from .fragments import FragmentLibrary
 from .models import (
@@ -823,6 +824,7 @@ def run_symmetric_assembly(
     config: AssemblyConfig,
     *,
     progress: ProgressCallback | None = None,
+    prepared_core: provenance.CoreBuildResult | None = None,
 ) -> Any:
     """对称组合入口；返回与 run_assembly 兼容的 AssemblyRunResult。"""
     from .assembly import AssemblyRunResult
@@ -907,10 +909,15 @@ def run_symmetric_assembly(
             len(library.get(fid).sites) >= 2 for fid in config.fragment_ids or library.ids()
         ):
             raise ValueError("没有可用作最外层的片段（需要至少两个位点）")
-        seed, core_spec = _prepare_core(config, library)
+        if prepared_core is not None:
+            seed, core_spec = prepared_core, config.core
+            if not _symmetric_open_pair(seed.mol, seed.open_sites):
+                raise ValueError("优化后的核心开放位点不对称")
+        else:
+            seed, core_spec = _prepare_core(config, library)
         # 两片段 core 本身也是一次 splice；启用 core 过滤器时做几何优化与二面角检查。
         if (
-            (config.core_xtb_filter.enabled or config.core_ff_filter.enabled)
+            prepared_core is None and (config.core_xtb_filter.enabled or config.core_ff_filter.enabled)
             and seed.join_junction is not None
             and str(config.splice.sample_select).lower() == "energy"
         ):
@@ -929,7 +936,7 @@ def run_symmetric_assembly(
                     "两片段 core 的所有 torsion 采样均优化失败或二面角超阈值"
                 )
             seed = selected.candidate.base
-        elif config.core_xtb_filter.enabled and seed.join_junction is not None:
+        elif prepared_core is None and config.core_xtb_filter.enabled and seed.join_junction is not None:
             from . import prep as prep_mod
 
             core_cfg = PrepConfig(
@@ -962,7 +969,7 @@ def run_symmetric_assembly(
             seed.exact_mass = float(props["exact_mass"])
             seed.n_atoms = int(props["n_atoms"])
             seed.n_heavy_atoms = int(props["n_heavy_atoms"])
-        elif config.core_ff_filter.enabled and seed.join_junction is not None:
+        elif prepared_core is None and config.core_ff_filter.enabled and seed.join_junction is not None:
             from . import prep as prep_mod
 
             core_ff = PrepConfig(
@@ -1066,10 +1073,10 @@ def run_symmetric_assembly(
 
 
 def _order_core_candidates(
-    items: list[tuple[float, CoreSpec]],
+    items: list[tuple[float, CoreSpec, provenance.CoreBuildResult]],
     pick_mode: str,
     pick_seed: int,
-) -> list[tuple[float, CoreSpec]]:
+) -> list[tuple[float, CoreSpec, provenance.CoreBuildResult]]:
     """按 pick_mode 排列候选 core。
 
     - best/distance/ranked：按开放位点距离降序（默认，保持旧行为）；
@@ -1091,6 +1098,29 @@ def _order_core_candidates(
     return ordered
 
 
+def _auto_open_pairs(base, seed, cfg, unit_size, open_bond_type, opposite_units, all_sites):
+    # E/Z assignments can split symmetry classes. Rank the finished graph anew.
+    ranks = _site_rank_in_mol(seed.mol)
+    groups = defaultdict(list)
+    for idx, site in enumerate(seed.available_sites):
+        order = chem.coupling_order(seed.mol.GetAtomWithIdx(site.atom_idx), cfg.allow_unsaturated_2h_as_1h)
+        if order and open_bond_type in (0, order) and cfg.bond_type in (0, order):
+            groups[(ranks[site.atom_idx], order)].append((idx, site.atom_idx))
+    pairs = []
+    for group in groups.values():
+        for (i, a), (j, b) in combinations(group, 2):
+            if opposite_units and seed.join_junction:
+                boundary = unit_size - seed.join_junction.bond_type
+                if (a < boundary) == (b < boundary):
+                    continue
+            if a == b or templates.labeled_pair_key(seed.mol, a, b) != templates.labeled_pair_key(seed.mol, b, a):
+                continue
+            label = f"{base.core_id}-{i}-{j}" if all_sites else base.core_id
+            core = replace(base, core_id=label, open_sites=[i, j])
+            pairs.append((_distance(seed.mol, a, b), core, seed))
+    return pairs
+
+
 def find_auto_symmetric_cores(
     library: FragmentLibrary,
     *,
@@ -1104,6 +1134,7 @@ def find_auto_symmetric_cores(
     splice: SpliceConfig | None = None,
     open_bond_type: int = 0,
     opposite_units: bool = False,
+    preparation: CorePreparation | None = None,
 ) -> list[CoreSpec]:
     """Rank all feasible distinct joins before limiting core types or open sites."""
     if not types or set(types) - {"single", "double"}:
@@ -1148,38 +1179,38 @@ def find_auto_symmetric_cores(
                     ))
             per_fragment = []
             for base in bases:
-                seed = provenance.build_core(base, library, cfg)
+                seed = provenance.build_core(base, library, cfg, defer_open_sites=True)
                 if not seed.ok:
+                    if preparation:
+                        preparation.skipped.append({"core_id": base.core_id, "stage": "build", "error": seed.error})
                     continue
                 identity = seed.inchi_key or seed.smiles
+                if dedupe_cores and preparation and preparation.reset:
+                    identity = chem.mol_properties(stereo.clear_alkene_assignments(seed.mol))["smiles"]
                 if dedupe_cores and identity in structures:
                     continue
-                pairs = []
-                groups = defaultdict(list)
-                for idx, site in enumerate(seed.available_sites):
-                    order = chem.coupling_order(seed.mol.GetAtomWithIdx(site.atom_idx), cfg.allow_unsaturated_2h_as_1h)
-                    if order and open_bond_type in (0, order) and cfg.bond_type in (0, order):
-                        groups[(site.symmetry_rank, order)].append((idx, site.atom_idx))
-                for group in groups.values():
-                    for (i, a), (j, b) in combinations(group, 2):
-                        if opposite_units and kind == "double":
-                            # The first component precedes the second after deleting H.
-                            boundary = raw.GetNumAtoms() - seed.join_junction.bond_type
-                            if (a < boundary) == (b < boundary):
-                                continue
-                        if a == b or templates.labeled_pair_key(seed.mol, a, b) != templates.labeled_pair_key(seed.mol, b, a):
-                            continue
-                        label = f"{base.core_id}-{i}-{j}" if all_sites else base.core_id
-                        core = replace(base, core_id=label, open_sites=[i, j])
-                        pairs.append((_distance(seed.mol, a, b), core))
-                if pairs:
-                    structures.add(identity)
-                    per_fragment.extend(pairs if all_sites else [max(pairs, key=lambda x: x[0])])
-            if not dedupe_cores and not all_sites and per_fragment:
+                structures.add(identity)
+                variants = preparation.variants(base, seed, library) if preparation else [(base, seed)]
+                for spec, prepared in variants:
+                    pairs = _auto_open_pairs(
+                        spec, prepared, cfg, raw.GetNumAtoms(), open_bond_type, opposite_units, all_sites
+                    )
+                    if pairs:
+                        per_fragment.extend(pairs if all_sites else [max(pairs, key=lambda x: x[0])])
+                    elif preparation:
+                        preparation.skipped.append({"core_id": spec.core_id, "stage": "open_sites",
+                                                    "error": "没有合格的对称开放位点对"})
+            if not dedupe_cores and not all_sites and per_fragment and not preparation:
                 per_fragment = [max(per_fragment, key=lambda x: x[0])]
             ranked.extend(per_fragment)
         ordered = _order_core_candidates(ranked, pick_mode, pick_seed)
-        cores.extend(core for _, core in ordered[:max_per_type])
+        if preparation:
+            preparation.stats["site_pairs"] += len(ordered)
+            preparation.stats["selected"] += len(ordered[:max_per_type])
+        for _, core, seed in ordered[:max_per_type]:
+            cores.append(core)
+            if preparation:
+                preparation.seeds[core.core_id] = with_open_sites(seed, core)
     return cores
 
 
@@ -1209,6 +1240,7 @@ class AutoCoreSelector:
         splice: SpliceConfig | None = None,
         open_bond_type: int = 0,
         opposite_units: bool = False,
+        preparation: CorePreparation | None = None,
     ) -> None:
         self.library = library
         self.types = types
@@ -1221,6 +1253,7 @@ class AutoCoreSelector:
         self.splice = splice
         self.open_bond_type = open_bond_type
         self.opposite_units = opposite_units
+        self.preparation = preparation
 
     def select(self) -> list[CoreSpec]:
         """返回按对称性/位点距离挑选出的 core 列表。"""
@@ -1234,4 +1267,5 @@ class AutoCoreSelector:
             join_bond_type=self.join_bond_type,
             dedupe_cores=self.dedupe_cores, splice=self.splice,
             open_bond_type=self.open_bond_type, opposite_units=self.opposite_units,
+            preparation=self.preparation,
         )

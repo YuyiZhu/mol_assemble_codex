@@ -36,7 +36,7 @@ tr:hover td{background:#f2f7fa!important}
 @media print{header{padding:0}.bar,nav{display:none}.container{display:block;padding:0}.group table,table{min-width:0!important;table-layout:fixed;font-size:9pt}.scroll,pre{overflow:visible}pre code{color:var(--ink);white-space:pre-wrap}th,td{padding:5px}tr{break-inside:avoid}h2{break-after:avoid}html{font-size:10pt}}
 </style></head>
 <body>
-<header><span>MOLASSEMBLY　/　v0.3</span><h1>MolAssembly 0.3 控制文件参数手册</h1></header><div class="bar"><div class="controls"><input type="search" aria-label="搜索参数" placeholder="搜索完整路径、参数名或说明，如 open_sites、双键、评分"><button type="button">清空</button><output aria-live="polite">156 / 156 行</output></div></div><div class="container"><nav aria-label="章节目录"><div id="quick"><a href="#guide">使用方法</a>　<a href="#cores">核心和开放位点</a></div><ol>
+<header><span>MOLASSEMBLY　/　v0.3</span><h1>MolAssembly 0.3 控制文件参数手册</h1></header><div class="bar"><div class="controls"><input type="search" aria-label="搜索参数" placeholder="搜索完整路径、参数名或说明，如 open_sites、双键、评分"><button type="button">清空</button><output aria-live="polite">160 / 160 行</output></div></div><div class="container"><nav aria-label="章节目录"><div id="quick"><a href="#guide">使用方法</a>　<a href="#cores">核心和开放位点</a></div><ol>
 <li><a href="#p1">顶层与文件路径</a></li>
 <li><a href="#p2">片段导入与位点识别</a></li>
 <li><a href="#p3">自动选择核心</a></li>
@@ -388,7 +388,7 @@ tr:hover td{background:#f2f7fa!important}
 </table></div></section>
 <section id="p3" class="group"><h2>03　自动选择核心</h2>
 <p><strong>位置</strong>　<code>auto_core</code></p>
-<p>程序先选择核心单元与内部连接位点，拼好候选核心后再筛剩余开放位点，最后对含开放位点的候选排序和限量。若要遍历合格位点对，需要 all_sites=true 和 max_per_type="all" 同时生效。</p>
+<p>程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。遍历全部合格位点对需同时设置 all_sites=true 和 max_per_type="all"。</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -440,7 +440,7 @@ tr:hover td{background:#f2f7fa!important}
 <td>布尔</td>
 <td><code>false</code></td>
 <td><code>true</code></td>
-<td>true 枚举每个保留核心的所有可交换开放位点对。false 优先取三维距离最远的一对。该开关不控制第二层及更外层。若它与 dedupe_cores 同时关闭，每个原片段只保留最远的一项。</td>
+<td>true 枚举每个保留核心的所有可交换开放位点对。false 优先取三维距离最远的一对。该开关不控制第二层及更外层。每个保留的立体异构体分别选点。</td>
 </tr>
 <tr data-fields="auto_core.dedupe_cores">
 <td data-field="dedupe_cores" tabindex="0" title="auto_core.dedupe_cores"><code>dedupe_cores</code></td>
@@ -449,12 +449,40 @@ tr:hover td{background:#f2f7fa!important}
 <td><code>true</code></td>
 <td>按连接位点对称类别和核心结构身份去重。即使开启，同一核心不同开放位点对仍可能分别运行。</td>
 </tr>
+<tr data-fields="auto_core.enumerate_ez">
+<td data-field="enumerate_ez" tabindex="0" title="auto_core.enumerate_ez"><code>enumerate_ez</code></td>
+<td>布尔</td>
+<td><code>true</code></td>
+<td><code>true</code></td>
+<td>枚举自动核心中可区分、尚未指定的非环双键 E/Z。每个构型单独筛选，开放位点共用优化结果。终产物枚举由 assembly.enumerate_ez 单独控制。</td>
+</tr>
+<tr data-fields="auto_core.max_stereoisomers">
+<td data-field="max_stereoisomers" tabindex="0" title="auto_core.max_stereoisomers"><code>max_stereoisomers</code></td>
+<td>正整数</td>
+<td><code>32</code></td>
+<td><code>32</code></td>
+<td>每个核心最多尝试的原始立体赋值数，在异构体去重和筛选前计数。发生截断时查看 core_preparation.truncated_cores。</td>
+</tr>
+<tr data-fields="auto_core.preserve_assigned_stereo">
+<td data-field="preserve_assigned_stereo" tabindex="0" title="auto_core.preserve_assigned_stereo"><code>preserve_assigned_stereo</code></td>
+<td>布尔</td>
+<td><code>true</code></td>
+<td><code>true</code></td>
+<td>保留输入片段已指定的 E/Z。设为 false 时重新枚举非环双键，保留手性中心。仅在 auto_core.enumerate_ez 开启时生效。</td>
+</tr>
+<tr data-fields="auto_core.initial_clash_scale">
+<td data-field="initial_clash_scale" tabindex="0" title="auto_core.initial_clash_scale"><code>initial_clash_scale</code></td>
+<td>数值</td>
+<td><code>0.50</code></td>
+<td><code>0.50</code></td>
+<td>范围 (0, 1]。初始非键距离小于范德华半径之和乘此值时计一次严重碰撞。是否包括氢与允许次数沿用 assembly.assess.include_h_contacts 和 max_severe_clashes。</td>
+</tr>
 <tr data-fields="auto_core.max_per_type">
 <td data-field="max_per_type" tabindex="0" title="auto_core.max_per_type"><code>max_per_type</code></td>
 <td>正整数、字符串或 null</td>
 <td><code>1</code></td>
 <td><code>"all"</code></td>
-<td>每类排序后的核心候选上限，开放位点对也计入候选数。"all"、"*"、null 都表示不设此上限。</td>
+<td>每类排序后的核心候选上限，立体异构体及其不同开放位点对分别计数。"all"、"*"、null 都表示不设此上限。</td>
 </tr>
 <tr data-fields="auto_core.pick_mode">
 <td data-field="pick_mode" tabindex="0" title="auto_core.pick_mode"><code>pick_mode</code></td>
@@ -482,14 +510,14 @@ tr:hover td{background:#f2f7fa!important}
 <td>对象</td>
 <td>关闭，见第 10 节</td>
 <td>关闭，见第 10 节</td>
-<td>只用于自动核心内部拼接的力场优化和几何过滤。默认关闭。</td>
+<td>只用于自动核心的力场优化和几何过滤。默认关闭。</td>
 </tr>
 <tr data-fields="auto_core.xtb_filter">
 <td data-field="xtb_filter" tabindex="0" title="auto_core.xtb_filter"><code>xtb_filter</code></td>
 <td>对象</td>
 <td>关闭，见第 11 节</td>
 <td>关闭，见第 11 节</td>
-<td>只用于自动核心内部拼接的 xTB 优化和几何过滤。默认关闭。</td>
+<td>只用于自动核心的 xTB 优化和几何过滤。默认关闭。</td>
 </tr>
 </tbody>
 </table></div></section>
@@ -1095,7 +1123,7 @@ assembly.layer_rules.R[].conjugated"><code>conjugated</code></td>
 <td>字符串</td>
 <td><code>"geometry"</code></td>
 <td><code>"geometry"</code></td>
-<td>"geometry" 根据几何冲突等选初始角。"energy" 在对应步骤启用力场或 xTB 过滤时，对采样角优化后择优，否则沿用几何选择。</td>
+<td>"geometry" 根据几何冲突等选初始角。"energy" 在对应步骤启用力场或 xTB 过滤时，对采样角优化后择优，否则沿用几何选择。已枚举的核心 E/Z 分开择优。</td>
 </tr>
 </tbody>
 </table></div></section>
@@ -1615,7 +1643,7 @@ function update(){
  }
  for(const id of ['guide','notes','quick'])document.getElementById(id).hidden=!!words.length;
  document.getElementById('empty').hidden=n>0;
- count.textContent=n+' / 156 行';
+ count.textContent=n+' / 160 行';
 }
 function onChange(){update();if(window.scrollY>120)window.scrollTo(0,document.querySelector('header').offsetHeight)}
 function clearSearch(){box.value='';onChange();box.focus()}

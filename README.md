@@ -23,6 +23,8 @@ uv sync --frozen --no-install-project
 
 需要逐项调整时，使用 [带中文说明的完整控制文件](controls/double_symmetric_l1_full.json)。它沿用上面的组装规则，另将结果和 PNG 预览写到 `runs/double_demo_full/`。见 [完整示例的运行命令](controls/README.md#使用完整控制文件)。
 
+如需分别优化 E、Z 核心，可运行 [GFN2-xTB 示例](controls/double_core_ez_xtb.json)。自动核心先做结构去重，分别枚举并筛选立体异构体，再确定开放位点。拓展后仍会枚举新出现的 E/Z。详见 [两阶段枚举与结果核对](controls/README.md#核心与终产物的两阶段枚举)。
+
 | 设置 | 含义 |
 |---|---|
 | `auto_core.types = ["double"]` | 只选择双片段核心 |

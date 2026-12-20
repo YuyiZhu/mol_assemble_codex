@@ -30,7 +30,7 @@
     "require_xtb": false
   },
   "auto_core": {
-    "_comment": "double 表示用同一片段的两个副本构建核心。join_bond_type 为 2 时，核心内部只接双键，旧开关 double_bond_only 保持 false 即可。拼好核心后，open_bond_type 为 2 会筛出可接双键的开放位点。对称设置继承 assembly.symmetric。",
+    "_comment": "double 用同一片段的两个副本构建核心。join_bond_type 为 2 时只接双键，旧开关 double_bond_only 保持 false 即可。核心 E/Z 单独枚举。开启 xtb_filter 可分别优化各构型，之后再用 open_bond_type 筛选开放位点。对称设置继承 assembly.symmetric。",
     "types": ["double"],
     "join_bond_type": 2,
     "double_bond_only": false,
@@ -38,6 +38,10 @@
     "opposite_units": true,
     "all_sites": true,
     "dedupe_cores": true,
+    "enumerate_ez": true,
+    "max_stereoisomers": 32,
+    "preserve_assigned_stereo": true,
+    "initial_clash_scale": 0.50,
     "max_per_type": "all",
     "pick_mode": "best",
     "pick_seed": 0,

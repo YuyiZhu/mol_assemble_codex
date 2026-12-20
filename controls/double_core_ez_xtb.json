@@ -1,0 +1,60 @@
+{
+  "description": "用 GFN2-xTB 分别优化核心的 E/Z 构型。拓展一层后，继续枚举新出现的双键构型。",
+  "input_csv": "examples/core_ez_demo.csv",
+  "frag_db": "runs/core_ez_xtb/fragments.db",
+  "prod_db": "runs/core_ez_xtb/products.db",
+  "fragments": "input",
+  "clean": false,
+  "ingest": {
+    "smiles_col": "smiles",
+    "id_col": "id",
+    "method": "ff",
+    "ff_max_iters": 1200,
+    "workers": 1,
+    "strict": true
+  },
+  "auto_core": {
+    "types": ["double"],
+    "join_bond_type": 2,
+    "open_bond_type": 2,
+    "opposite_units": true,
+    "dedupe_cores": true,
+    "enumerate_ez": true,
+    "max_stereoisomers": 32,
+    "preserve_assigned_stereo": true,
+    "initial_clash_scale": 0.50,
+    "all_sites": true,
+    "max_per_type": "all",
+    "pick_mode": "best",
+    "xtb_filter": {
+      "enabled": true,
+      "xtb_bin": "xtb",
+      "gfn": "2",
+      "max_dihedral_deg": 60.0,
+      "timeout_sec": 600.0,
+      "require_xtb": true
+    }
+  },
+  "assembly": {
+    "_comment": "示例中仅用 cap 作臂。改用自己的片段库时请修改 fragment_ids 或将其设为 null。",
+    "symmetric": true,
+    "layers": 1,
+    "fragment_ids": ["cap"],
+    "splice": {"bond_type": 2, "sample_select": "geometry"},
+    "layer_rules": {"both": [{"bond_order": 2}]},
+    "enumerate_ez": true,
+    "max_stereoisomers": 32,
+    "verify_3d_c2": true,
+    "c2_3d_tolerance": 0.5,
+    "assess": {"relax": true, "relax_max_iters": 1200, "relax_radius": 100},
+    "dedupe_against_db": false,
+    "n_workers": 1
+  },
+  "output": {
+    "merge_runs": true,
+    "unique_structures": true,
+    "csv": "runs/core_ez_xtb/products.csv",
+    "sdf": "runs/core_ez_xtb/products.sdf",
+    "summary_json": "runs/core_ez_xtb/summary.json"
+  }
+}

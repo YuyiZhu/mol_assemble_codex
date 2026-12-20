@@ -146,7 +146,7 @@ flowchart LR
 | `parent_id` | `INTEGER` | FK · 可空 | — | 直接父节点的 product_id。根节点为 NULL，沿此字段可以逆向回到核心。 |
 | `fragment_id` | `TEXT` | 可空 | — | 当前一步新接入的片段 ID。核心和零层终产物通常为 NULL。完整组成要沿父链追溯。 |
 | `seed_fragment_ids_json` | `TEXT` | NN | `'[]'` | 核心节点的片段 ID 有序数组，重复 ID 表示多个实例。普通臂节点和终产物通常为空数组。 |
-| `smiles` | `TEXT` | NN | `''` | 该节点的规范 SMILES。终产物可能包含本次枚举得到的 E/Z 标记。 |
+| `smiles` | `TEXT` | NN | `''` | 该节点的规范 SMILES。核心和终产物都可能包含本次枚举的 E/Z 标记。 |
 | `inchi_key` | `TEXT` | 可空 | — | 该节点完整 InChIKey。插入时空键存为 SQL NULL，可用 SMILES 作为身份后备。 |
 | `molblock` | `TEXT` | NN | `''` | 该节点的三维结构。终产物保存选中的坐标，成功松弛后使用松弛结果。与 SDF 导出的结构相对应。 |
 | `formula` | `TEXT` | NN | `''` | 该节点分子式。 |
@@ -162,7 +162,7 @@ flowchart LR
 | `side` | `TEXT` | NN | `''` | 本次生长的一侧，L 为左臂，R 为右臂，核心及没有生长步骤的节点通常为空串。 |
 | `atom_sources_json` | `TEXT` | NN | `'[]'` | 当前节点原子来源的游程编码数组，按节点原子顺序展开，可回溯片段及其原始原子。 |
 | `open_sites_json` | `TEXT` | NN | `'[]'` | 当前节点保存的开放位点数组。每项为 [重原子序号, 代表氢序号, 侧别]，按当前 MolBlock 编号。终产物通常为空数组。 |
-| `seed_json` | `TEXT` | NN | `''` | 核心构建配方或额外回放信息。终产物可含 double_stereo。无附加信息时可以是空串。 |
+| `seed_json` | `TEXT` | NN | `''` | 核心构建配方或额外回放信息。核心和终产物可含 double_stereo。无附加信息时可以是空串。 |
 | `status` | `TEXT` | NN | `''` | 节点状态。核心通常为 core，未评估的臂为 intermediate。已评分节点可为 pass、warn、reject。筛选终产物时还要限定 kind。 |
 | `score_total` | `REAL` | NN | `0.0` | 综合评分，通常为 0 到 1。未评分也可写入 0，应结合 assessment_json 判断。 |
 | `assessment_json` | `TEXT` | NN | `''` | 评估结果对象，含 scores、metrics、flags、hard_failures、details 等。未评分时通常为空串。 |
@@ -174,7 +174,8 @@ flowchart LR
 - `atom_sources_json` 的每段是 `[fragment_id, 起始原子序号, 连续个数]`。例如 `[["bridge",0,3],["cap",5,2]]` 展开后，节点原子 0、1、2 源自 `bridge` 的 0、1、2，节点原子 3、4 源自 `cap` 的 5、6。删除氢会把同一片段拆成多段。段数和不同 ID 数都不能直接当作片段实例数。可用 [atom_sources_from_json](../src/molassembly/models.py) 解码。
 - `open_sites_json` 只记录当前节点保留的延伸点。对称算法在左臂接完、右臂还未接时可存 `[]`，所以不能靠数组是否为空判断终产物。
 - 线性核心的 `seed_json` 含 `units`、`joins`、`join_bond_type`、解析后的 `open_sites` 和 `join_junction`。显式连接图在这里保存 `edges`、`junctions` 等，稠合时还可通过 `shared_sources` 查到共享原子的两份来源。
-- 终产物的 `seed_json.double_stereo` 如有值，每项为 `[x,a,b,y,trans]`，记录双键 a=b 两侧指定邻居 x 和 y 的相对方向。1 表示反式，0 表示顺式，不能直接把这两个数当作 CIP 的 E/Z 标签。
+- 自动核心的 `seed_json.ez` 记录带有 E/Z 标签的双键原子编号和当时的 CIP 标签。编号后缀如 `-ez1` 只代表候选序号。`optimization` 保存优化能量、方法和连接角等信息。`stereo_truncated` 表示本次是否达到枚举截断条件。回放时若 `reset_double_stereo` 为真，先清除可重新赋值的非环双键标记。旧库没有这些项时仍可回放。
+- 核心和终产物的 `seed_json.double_stereo` 如有值，每项为 `[x,a,b,y,trans]`，记录双键 a=b 两侧指定邻居 x 和 y 的相对方向。1 表示反式，0 表示顺式，不能直接把这两个数当作 CIP 的 E/Z 标签。
 - `assessment_json` 含 `status`、`valid`、`hard_failures`、`flags`、`scores`、`metrics`、`details` 和 `relaxed_molblock`。`scores.total` 对应 `score_total`。`details.junctions` 保存连接原子与几何，`metrics.c2_rmsd_A` 只在相应检查有结果时出现。导出表里的 `flags`、`junctions_json`、`core_id` 都来自评估信息。
 
 <a name="conformers"></a>

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, Callable
 
 from rdkit import Chem
 
@@ -96,7 +96,7 @@ def _as_ff(value: Any) -> FfFilterConfig:
     return FfFilterConfig()
 
 
-def _update_geometry(base: Any, mol: Chem.Mol) -> None:
+def update_geometry(base: Any, mol: Chem.Mol) -> None:
     """把优化后的几何写回 SpliceResult / CoreBuildResult。"""
     if base is None:
         return
@@ -122,6 +122,8 @@ def select_best_sample(
     xtb_filter: XtbFilterConfig | dict | None,
     ff_filter: FfFilterConfig | dict | None,
     counters: dict,
+    validate_optimized: Callable[[Chem.Mol], None] | None = None,
+    errors: list[str] | None = None,
 ) -> SelectedSample | None:
     """对每个候选优化并择优选一个；没有可用候选返回 None。"""
     xtb_cfg = _as_xtb(xtb_filter)
@@ -160,14 +162,16 @@ def select_best_sample(
             if xtb_cfg.enabled:
                 opt_mol, energy, version, err = prep.optimize_with_xtb(cand.mol, xtb_prep)
                 if opt_mol is None:
-                    failed += 1
-                    _bump(counters, "xtb_fail")
-                    continue
+                    raise ValueError(err or "xTB optimization failed")
+                if validate_optimized:
+                    validate_optimized(opt_mol)
                 if cand.junction is not None:
                     dihedral, definition = chem.junction_dihedral(
                         opt_mol, int(cand.junction.parent_atom), int(cand.junction.fragment_atom)
                     )
                 if dihedral is not None and dihedral > float(xtb_cfg.max_dihedral_deg):
+                    if errors is not None:
+                        errors.append(f"xTB 二面角超限 {dihedral:.2f}°")
                     rejected += 1
                     _bump(counters, "xtb_rejected")
                     continue
@@ -184,14 +188,16 @@ def select_best_sample(
             elif ff_cfg.enabled:
                 ok, ff_name, energy, err = prep.optimize_with_ff(cand.mol, ff_prep)
                 if not ok:
-                    failed += 1
-                    _bump(counters, "ff_fail")
-                    continue
+                    raise ValueError(err or "FF optimization failed")
+                if validate_optimized:
+                    validate_optimized(cand.mol)
                 if cand.junction is not None:
                     dihedral, definition = chem.junction_dihedral(
                         cand.mol, int(cand.junction.parent_atom), int(cand.junction.fragment_atom)
                     )
                 if dihedral is not None and dihedral > float(ff_cfg.max_dihedral_deg):
+                    if errors is not None:
+                        errors.append(f"力场二面角超限 {dihedral:.2f}°")
                     rejected += 1
                     _bump(counters, "ff_rejected")
                     continue
@@ -204,7 +210,9 @@ def select_best_sample(
                     "ff_name": ff_name,
                     "ff_energy_kcal": energy,
                 }
-        except Exception:
+        except Exception as exc:
+            if errors is not None:
+                errors.append(str(exc))
             failed += 1
             _bump(counters, "xtb_fail" if xtb_cfg.enabled else "ff_fail")
             continue
@@ -269,7 +277,7 @@ def sample_splices(
     )
     if chosen is None:
         return None
-    _update_geometry(chosen.candidate.base, chosen.candidate.mol)
+    update_geometry(chosen.candidate.base, chosen.candidate.mol)
     return chosen
 
 
@@ -306,5 +314,5 @@ def sample_cores(
     )
     if chosen is None:
         return None
-    _update_geometry(chosen.candidate.base, chosen.candidate.mol)
+    update_geometry(chosen.candidate.base, chosen.candidate.mol)
     return chosen

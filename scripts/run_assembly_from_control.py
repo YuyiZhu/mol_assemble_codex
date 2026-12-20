@@ -36,12 +36,18 @@ def main() -> int:
         print(f"ingest: {report.ingest_summary.get('counts')}")
         for row in report.ingest_summary.get("errors", []):
             print(f"  row {row['row']} failed: {row['error']}", file=sys.stderr)
+    if report.core_preparation:
+        stats = report.core_preparation
+        print(f"core preparation: structures={stats['structures']} variants={stats['variants']} "
+              f"accepted={stats['accepted']} rejected={stats['rejected']} "
+              f"stereo_truncated={stats['stereo_truncated']} selected={stats['selected']}")
     if report.auto_cores:
         print(f"auto cores: {report.auto_cores}")
     if report.skipped_runs:
         print(f"skipped runs: {len(report.skipped_runs)}")
         for skipped in report.skipped_runs:
-            print(f"  skipped core={skipped.get('core_id')} layers={skipped.get('layers')}: {skipped.get('error')}")
+            stage = skipped["stage"] if "stage" in skipped else f"layers={skipped.get('layers')}"
+            print(f"  skipped core={skipped.get('core_id')} {stage}: {skipped.get('error')}")
     print(f"products: {len(report.products)}  statuses: {report.statuses}")
     print(f"verification: {report.verification_ok}/{len(report.products)} ok")
     if report.redundant_records:

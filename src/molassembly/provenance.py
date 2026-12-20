@@ -101,6 +101,8 @@ def build_core(
     library: FragmentLibrary,
     splice_config: SpliceConfig | None = None,
     torsion_angle: float | None = None,
+    *,
+    defer_open_sites: bool = False,
 ) -> CoreBuildResult:
     """构建组合核心：单片段，或两个片段先按指定 X–H 位点拼接。
 
@@ -167,7 +169,7 @@ def build_core(
             joins = [(ia, ib)]
 
         result.available_sites = list(sites)
-        chosen = chem.choose_core_open_sites(mol, sites, indices=core.open_sites)
+        chosen = [] if defer_open_sites else chem.choose_core_open_sites(mol, sites, indices=core.open_sites)
         open_sites = [
             OpenSite(atom_idx=s.atom_idx, h_idx=s.h_idx, side=side)
             for s, side in zip(chosen, ("L", "R"))
@@ -394,7 +396,13 @@ def _restore_core(seed, library, splice_config=None):
 
     # Ordinary seed.open_sites contains resolved atom/H indices, not site ordinals.
     spec = core_spec_from_dict({**seed, "open_sites": None})
-    return build_core(spec, library, splice_config or splice_config_from_dict(seed.get("splice")))
+    built = build_core(spec, library, splice_config or splice_config_from_dict(seed.get("splice")))
+    if built.ok and (seed.get("double_stereo") or seed.get("reset_double_stereo")):
+        built.mol = stereo.replay(built.mol, json.dumps(seed))
+        built.molblock = chem.mol_to_molblock(built.mol)
+        props = chem.mol_properties(built.mol)
+        built.smiles, built.inchi_key = props["smiles"], props["inchi_key"]
+    return built
 
 
 def replay_product(

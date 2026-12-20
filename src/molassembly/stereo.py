@@ -69,9 +69,24 @@ def set_orientations(mol: Chem.Mol, recipe: list[list[int]]) -> Chem.Mol:
     return out
 
 
+def clear_alkene_assignments(mol: Chem.Mol) -> Chem.Mol:
+    """Reopen only non-ring double bonds. Leave chiral atoms and ring stereo intact."""
+    out = Chem.Mol(mol)
+    for bond in out.GetBonds():
+        if bond.GetBondType() == Chem.BondType.DOUBLE and not bond.IsInRing():
+            bond.SetStereo(Chem.BondStereo.STEREONONE)
+            bond.SetBondDir(Chem.BondDir.NONE)
+        elif bond.GetBondDir() in (Chem.BondDir.ENDUPRIGHT, Chem.BondDir.ENDDOWNRIGHT):
+            bond.SetBondDir(Chem.BondDir.NONE)
+    Chem.SetDoubleBondNeighborDirections(out)
+    return out
+
+
 def replay(mol: Chem.Mol, seed_json: str) -> Chem.Mol:
-    recipe = json.loads(seed_json or "{}").get("double_stereo", [])
-    return set_orientations(mol, recipe)
+    seed = json.loads(seed_json or "{}")
+    if seed.get("reset_double_stereo"):
+        mol = clear_alkene_assignments(mol)
+    return set_orientations(mol, seed.get("double_stereo", []))
 
 
 def mismatched_bonds(mol: Chem.Mol) -> list[list[int]]:

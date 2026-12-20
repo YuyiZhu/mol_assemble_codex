@@ -835,12 +835,13 @@ def run_assembly(
     config: AssemblyConfig,
     *,
     progress: Callable[[dict], None] | None = None,
+    prepared_core: provenance.CoreBuildResult | None = None,
 ) -> AssemblyRunResult:
     """执行一次完整组合，返回运行统计。"""
     if config.symmetric:
         from .symmetric import run_symmetric_assembly
 
-        return run_symmetric_assembly(db, library, config, progress=progress)
+        return run_symmetric_assembly(db, library, config, progress=progress, prepared_core=prepared_core)
     started = time.time()
     result = AssemblyRunResult()
     stats: dict = {
@@ -916,7 +917,7 @@ def run_assembly(
             db.upsert_fragment(library.get(uid))
 
         # 2) 构建核心
-        seed = provenance.build_core(config.core, library, config.splice)
+        seed = prepared_core or provenance.build_core(config.core, library, config.splice)
         if not seed.ok or seed.mol is None:
             raise ValueError(f"核心构建失败：{seed.error}")
 
@@ -924,7 +925,7 @@ def run_assembly(
         # 无 auto_core 的显式 core 使用 assembly 过滤器（控制文件已写入 core_*）。
         sample_core = None
         if (
-            (config.core_xtb_filter.enabled or config.core_ff_filter.enabled)
+            prepared_core is None and (config.core_xtb_filter.enabled or config.core_ff_filter.enabled)
             and seed.join_junction is not None
             and str(config.splice.sample_select).lower() == "energy"
         ):
@@ -945,7 +946,8 @@ def run_assembly(
                         "两片段核心的所有 torsion 采样均优化失败或二面角超阈值"
                     )
                 seed = selected.candidate.base
-        if config.core_xtb_filter.enabled and seed.join_junction is not None and sample_core is None:
+        if (prepared_core is None and config.core_xtb_filter.enabled
+                and seed.join_junction is not None and sample_core is None):
             from . import prep as prep_mod
 
             core_xtb_cfg = PrepConfig(
@@ -980,7 +982,7 @@ def run_assembly(
             seed.n_heavy_atoms = int(props["n_heavy_atoms"])
 
         elif (
-            config.core_ff_filter.enabled
+            prepared_core is None and config.core_ff_filter.enabled
             and seed.join_junction is not None
             and sample_core is None
         ):

@@ -832,7 +832,7 @@ def _topo_distance_matrix(work: Chem.Mol, selected: list[int]) -> np.ndarray:
     return topo
 
 
-def _contact_analysis(work: Chem.Mol, cfg: AssessConfig) -> dict[str, int | float]:
+def contact_analysis(work: Chem.Mol, cfg: AssessConfig) -> dict[str, int | float]:
     """非键接触统计。
 
     排除拓扑距离 ≤ 2 的原子对；拓扑距离 3（1–4 对）使用 ``cfg.vdw_scale_14``
@@ -895,7 +895,7 @@ def _apply_steric_metrics(
     work: Chem.Mol, cfg: AssessConfig, result: AssessmentResult
 ) -> None:
     """位阻统计写入 metrics / flags / hard_failures。"""
-    stats = _contact_analysis(work, cfg)
+    stats = contact_analysis(work, cfg)
     result.metrics.update(stats)
     result.details["contact_stats"] = {
         "include_h_contacts": bool(cfg.include_h_contacts),
@@ -1370,7 +1370,7 @@ def _relax(
         return None, info
 
     try:
-        after_stats = _contact_analysis(clone, cfg)
+        after_stats = contact_analysis(clone, cfg)
         info["n_clashes_after"] = int(after_stats["n_clashes"])
         info["n_severe_clashes_after"] = int(after_stats["n_severe_clashes"])
     except Exception:  # pragma: no cover - 松弛后统计失败不影响主结果

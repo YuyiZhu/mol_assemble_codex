@@ -45,7 +45,7 @@ uv sync --frozen --no-install-project
 
 1. [顶层与文件路径](#p1)　14 项
 2. [片段导入与位点识别](#p2)　19 项
-3. [自动选择核心](#p3)　13 项
+3. [自动选择核心](#p3)　17 项
 4. [组装、对称性与搜索范围](#p4)　31 项
 5. [手动指定核心](#p5)　7 项
 6. [显式连接图中的每一条边](#p6)　5 项
@@ -122,7 +122,7 @@ JSON 字符串用双引号，布尔值用小写 true 或 false。表中的“省
 
 **位置**　`auto_core`
 
-程序先选择核心单元与内部连接位点，拼好候选核心后再筛剩余开放位点，最后对含开放位点的候选排序和限量。若要遍历合格位点对，需要 all_sites=true 和 max_per_type="all" 同时生效。
+程序先拼接核心并去重，分别枚举 E/Z、检查初始碰撞并执行已启用的优化和几何筛选，再按优化后的坐标选择开放位点。未启用优化时使用初始坐标。遍历全部合格位点对需同时设置 all_sites=true 和 max_per_type="all"。
 
 | 参数 | 类型 | 默认值 | 示例值 | 用途、可选值与限制 |
 | --- | --- | --- | --- | --- |
@@ -131,14 +131,18 @@ JSON 字符串用双引号，布尔值用小写 true 或 false。表中的“省
 | `double_bond_only` | 布尔 | `false` | `false` | 旧式开关。true 等效于把核心内部 join_bond_type 设为 2，不能与 1 同用。false 仍尊重显式的 2。此项不限制两臂。 |
 | `open_bond_type` | 整数 | `0` | `2` | 只筛核心向外的两个开放位点。0 自动，1 单键，2 双键。非零时应与全局键级和第一层规则兼容。 |
 | `opposite_units` | 布尔 | `false` | `true` | 仅对 double 生效。true 要求左右两个开放位点分别来自两个不同单元。 |
-| `all_sites` | 布尔 | `false` | `true` | true 枚举每个保留核心的所有可交换开放位点对。false 优先取三维距离最远的一对。该开关不控制第二层及更外层。若它与 dedupe_cores 同时关闭，每个原片段只保留最远的一项。 |
+| `all_sites` | 布尔 | `false` | `true` | true 枚举每个保留核心的所有可交换开放位点对。false 优先取三维距离最远的一对。该开关不控制第二层及更外层。每个保留的立体异构体分别选点。 |
 | `dedupe_cores` | 布尔 | `true` | `true` | 按连接位点对称类别和核心结构身份去重。即使开启，同一核心不同开放位点对仍可能分别运行。 |
-| `max_per_type` | 正整数、字符串或 null | `1` | `"all"` | 每类排序后的核心候选上限，开放位点对也计入候选数。"all"、"*"、null 都表示不设此上限。 |
+| `enumerate_ez` | 布尔 | `true` | `true` | 枚举自动核心中可区分、尚未指定的非环双键 E/Z。每个构型单独筛选，开放位点共用优化结果。终产物枚举由 assembly.enumerate_ez 单独控制。 |
+| `max_stereoisomers` | 正整数 | `32` | `32` | 每个核心最多尝试的原始立体赋值数，在异构体去重和筛选前计数。发生截断时查看 core_preparation.truncated_cores。 |
+| `preserve_assigned_stereo` | 布尔 | `true` | `true` | 保留输入片段已指定的 E/Z。设为 false 时重新枚举非环双键，保留手性中心。仅在 auto_core.enumerate_ez 开启时生效。 |
+| `initial_clash_scale` | 数值 | `0.50` | `0.50` | 范围 (0, 1]。初始非键距离小于范德华半径之和乘此值时计一次严重碰撞。是否包括氢与允许次数沿用 assembly.assess.include_h_contacts 和 max_severe_clashes。 |
+| `max_per_type` | 正整数、字符串或 null | `1` | `"all"` | 每类排序后的核心候选上限，立体异构体及其不同开放位点对分别计数。"all"、"*"、null 都表示不设此上限。 |
 | `pick_mode` | 字符串 | `"best"` | `"best"` | "best"、"distance"、"ranked" 按开放原子三维距离降序。"sequential" 按枚举顺序。"random" 按种子打乱。 |
 | `pick_seed` | 整数 | `0` | `0` | 仅 random 使用，与导入嵌入的 seed 无关。 |
 | `symmetric` | 布尔 | 继承 assembly.symmetric | 继承 true | 控制双臂是否对称生长。显式指定时必须和 assembly.symmetric 一致。即使双臂采用非对称生长，自动核心选择器仍寻找对称开放位点对。 |
-| `ff_filter` | 对象 | 关闭，见第 10 节 | 关闭，见第 10 节 | 只用于自动核心内部拼接的力场优化和几何过滤。默认关闭。 |
-| `xtb_filter` | 对象 | 关闭，见第 11 节 | 关闭，见第 11 节 | 只用于自动核心内部拼接的 xTB 优化和几何过滤。默认关闭。 |
+| `ff_filter` | 对象 | 关闭，见第 10 节 | 关闭，见第 10 节 | 只用于自动核心的力场优化和几何过滤。默认关闭。 |
+| `xtb_filter` | 对象 | 关闭，见第 11 节 | 关闭，见第 11 节 | 只用于自动核心的 xTB 优化和几何过滤。默认关闭。 |
 
 <a name="p4"></a>
 
@@ -348,7 +352,7 @@ JSON 字符串用双引号，布尔值用小写 true 或 false。表中的“省
 | `sanitize` | 布尔 | `true` | `true` | 拼接后运行 RDKit 化学合法性检查。建议保留 true。关闭此处检查也不取消后续评估。 |
 | `torsion_samples` | 非负整数 | `24` | `24` | 单键初始扭转角采样数。0 或 1 不扫描。双键初始取向仅考虑同平面 0° 和 180°，与 E/Z 枚举上限分开。 |
 | `aromatic_planarity_weight` | 数值 | `0.08` | `0.08` | 对芳香连接扭转的几何惩罚权重，0 关闭此项。该权重与最终评分权重分开。 |
-| `sample_select` | 字符串 | `"geometry"` | `"geometry"` | "geometry" 根据几何冲突等选初始角。"energy" 在对应步骤启用力场或 xTB 过滤时，对采样角优化后择优，否则沿用几何选择。 |
+| `sample_select` | 字符串 | `"geometry"` | `"geometry"` | "geometry" 根据几何冲突等选初始角。"energy" 在对应步骤启用力场或 xTB 过滤时，对采样角优化后择优，否则沿用几何选择。已枚举的核心 E/Z 分开择优。 |
 
 <a name="p10"></a>
 
