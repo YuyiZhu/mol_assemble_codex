@@ -125,7 +125,9 @@
     }
   },
   "final": {
-    "_comment": "仅处理完整产物。ez_ff 和 ez_xtb 最多开启一种，仅在有新 E/Z 赋值时优化。两个二面角硬阈值为 null 时不筛选。",
+    "_comment": "workers 是每次运行的终产物进程数，chunk_size 是每个任务包的候选数上限。ez_ff 和 ez_xtb 最多开启一种，仅在有新 E/Z 赋值时优化。两个二面角硬阈值为 null 时不筛选。",
+    "workers": 2,
+    "chunk_size": 16,
     "enumerate_ez": true,
     "max_stereoisomers": 32,
     "ez_ff": {

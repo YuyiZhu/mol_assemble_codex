@@ -117,21 +117,36 @@ def load_molblock(molblock: str, *, sanitize: bool = True) -> Chem.Mol:
 
 
 def for_molfile(mol: Chem.Mol) -> Chem.Mol:
-    """Keep unassigned tetrahedral centers unknown across 3D MDL round trips.
+    """Keep unassigned stereocenters unknown across 3D MDL round trips.
 
     Without an explicit wavy bond a reader may infer an arbitrary R/S label
     from the embedded coordinates. Prefer a bond to H, avoiding E/Z markers.
     """
     if not has_3d_conformer(mol):
         return mol
-    if not any(a.GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED and
-               a.GetHybridization() == Chem.HybridizationType.SP3 and
-               a.GetTotalDegree() == 4 and a.GetTotalNumHs(includeNeighbors=True) <= 1
-               for a in mol.GetAtoms()):
+    tetra = any(a.GetChiralTag() == Chem.ChiralType.CHI_UNSPECIFIED and
+                a.GetHybridization() == Chem.HybridizationType.SP3 and
+                a.GetTotalDegree() == 4 and a.GetTotalNumHs(includeNeighbors=True) <= 1
+                for a in mol.GetAtoms())
+    alkene = any(b.GetBondType() == Chem.BondType.DOUBLE and not b.IsInRing()
+                 and b.GetStereo() == Chem.BondStereo.STEREONONE
+                 and b.GetBeginAtom().GetDegree() > 1 and b.GetEndAtom().GetDegree() > 1
+                 for b in mol.GetBonds())
+    if not (tetra or alkene):
         return mol
     copy = Chem.Mol(mol)
     for item in Chem.FindPotentialStereo(copy):
-        if item.type != Chem.StereoType.Atom_Tetrahedral or item.specified == Chem.StereoSpecified.Specified:
+        if item.specified == Chem.StereoSpecified.Specified:
+            continue
+        if item.type == Chem.StereoType.Bond_Double:
+            # A directional single bond next to an assigned alkene can otherwise
+            # cause the reader to infer E/Z for another bond from 3D coordinates.
+            bond = copy.GetBondWithIdx(item.centeredOn)
+            if not bond.IsInRing() and bond.GetStereo() == Chem.BondStereo.STEREONONE:
+                bond.SetStereo(Chem.BondStereo.STEREOANY)
+                bond.SetBondDir(Chem.BondDir.EITHERDOUBLE)
+            continue
+        if item.type != Chem.StereoType.Atom_Tetrahedral:
             continue
         atom = copy.GetAtomWithIdx(item.centeredOn)
         options = [b for b in atom.GetBonds() if b.GetBeginAtomIdx() == item.centeredOn

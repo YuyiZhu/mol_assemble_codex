@@ -207,6 +207,8 @@ class AssemblyConfig:
     final_ez_ff: FfFilterConfig = field(default_factory=FfFilterConfig)
     final_core_max_dihedral_deg: float | None = None
     final_arm_max_dihedral_deg: float | None = None
+    final_workers: int = 1              # 每次运行独立的终产物进程池，0 自动
+    final_chunk_size: int = 16          # 每个任务包最多处理的候选数
 
 
 # --------------------------------------------------------------------------- #
@@ -333,6 +335,7 @@ def assembly_config_from_dict(data: dict[str, Any]) -> AssemblyConfig:
               "max_conformers_per_product", "sampling_strategy", "roles", "layer_rules",
               "max_states_per_layer", "max_splice_jobs", "dedupe_against_db", "assess_intermediates", "symmetric",
               "store_rejected", "store_intermediates", "n_workers", "chunk_size",
+              "final_workers", "final_chunk_size",
               "run_id", "fragment_ids", "verify_3d_c2", "c2_3d_tolerance"):
         if k in data:
             setattr(cfg, k, data[k])

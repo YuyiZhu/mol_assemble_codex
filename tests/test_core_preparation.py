@@ -211,8 +211,10 @@ def test_core_cap_and_independent_switches(tmp_path, xtb):
     assert not report.core_preparation["stereo_truncated"]
 
 
-@pytest.mark.skipif(os.name == "nt", reason="Uses an executable Python script as xTB")
-def test_one_core_runs_both_isomers_concurrently(tmp_path, monkeypatch):
+@pytest.fixture
+def concurrent_xtb(tmp_path, monkeypatch):
+    if os.name == "nt":
+        pytest.skip("Uses an executable Python script as xTB")
     # Neither xTB call can succeed until a distinct worker starts the other isomer.
     exe = tmp_path / "fake_xtb"
     exe.write_text(f"""#!{sys.executable}
@@ -233,9 +235,13 @@ print('GEOMETRY OPTIMIZATION CONVERGED')
 """)
     exe.chmod(0o755)
     monkeypatch.setenv("OMP_NUM_THREADS", "3")
+    return str(exe)
+
+
+def test_one_core_runs_both_isomers_concurrently(tmp_path, concurrent_xtb):
     cfg = config(tmp_path)
     cfg["auto_core"]["workers"] = 2
-    cfg["auto_core"]["xtb_filter"]["xtb_bin"] = str(exe)
+    cfg["auto_core"]["xtb_filter"]["xtb_bin"] = concurrent_xtb
     report = run(tmp_path, cfg)
     assert report.ok, (report.error, report.skipped_runs)
     assert len(list(tmp_path.glob("started-*"))) == 2
@@ -245,6 +251,24 @@ print('GEOMETRY OPTIMIZATION CONVERGED')
     assert stats["optimizations"] == {"xtb_opt": 2}
     assert stats["variants"] == stats["accepted"] == 2 and stats["selected"] == 6
     assert {s["core"]["ez"][0]["label"] for s in report.run_summaries} == {"E", "Z"}
+
+
+def test_final_optimizes_two_isomers_of_one_product_concurrently(tmp_path, concurrent_xtb):
+    cfg = config(tmp_path, "C1CCCC1")
+    cfg["auto_core"].pop("xtb_filter")
+    cfg["auto_core"]["all_sites"] = False
+    cfg["final"].update(workers=2, chunk_size=16,
+                        ez_xtb={"enabled": True, "xtb_bin": concurrent_xtb, "gfn": "ff"})
+    report = run(tmp_path, cfg)
+    assert report.ok, report.error
+    assert len(list(tmp_path.glob("started-*"))) == 2
+    assert os.environ["OMP_NUM_THREADS"] == "3"
+    summary, = report.run_summaries
+    stats = summary["stats"]
+    assert report.core_preparation["workers"] == stats["n_workers"] == 1
+    assert stats["final_workers"] == 2 and stats["final_chunk_size"] == 16
+    assert stats["stereo_refined"] == stats["xtb_opt"] == len(report.products) == 2
+    assert len({p.inchi_key for p in report.products}) == report.verification_ok == 2
 
 
 @pytest.mark.parametrize("workers,mode", [(2, "best"), (0, "random")])

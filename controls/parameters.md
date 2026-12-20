@@ -13,9 +13,8 @@
 在项目根目录执行。示例使用 [自带的 5 个片段](../examples/double_demo.csv) 和 RDKit 力场，无需安装 xTB。
 
 ```bash
-uv sync --frozen --no-install-project
-.venv/bin/python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --validate-only
-.venv/bin/python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --quiet
+python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --validate-only
+python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --quiet
 ```
 
 `--validate-only` 只检查 JSON、字段、部分规则、路径冲突和 CSV 表头。实际片段、位点和几何在运行时检查。`--quiet` 省略逐个产物的打印。`--help` 查看命令帮助。这些开关都在命令行指定。
@@ -60,7 +59,7 @@ uv sync --frozen --no-install-project
 13. [评分权重](#p13)　4 项
 14. [导出文件和跨运行去重](#p14)　6 项
 15. [说明文本与注释](#p15)　2 项
-16. [终产物枚举、复核与入库](#p16)　13 项
+16. [终产物枚举、复核与入库](#p16)　15 项
 
 JSON 字符串用双引号，布尔值用小写 true 或 false。表中的“省略”“继承”“自动生成”等是说明文字，不可直接写成配置值。路径中的 [] 表示数组的任一项。对象默认值若写作 {}，具体子字段按下表的默认值解析。
 
@@ -280,8 +279,8 @@ JSON 字符串用双引号，布尔值用小写 true 或 false。表中的“省
 ```
 
 ```bash
-.venv/bin/python scripts/run_assembly_from_control.py controls/fixed_bridge.json --validate-only
-.venv/bin/python scripts/run_assembly_from_control.py controls/fixed_bridge.json --quiet
+python scripts/run_assembly_from_control.py controls/fixed_bridge.json --validate-only
+python scripts/run_assembly_from_control.py controls/fixed_bridge.json --quiet
 ```
 
 更换输入时，请核对 `units` 中的 ID 是否与 `ingest.id_col` 一致，并从新片段的位点表重新确定 `joins` 和 `open_sites`。
@@ -482,6 +481,8 @@ JSON 字符串用双引号，布尔值用小写 true 或 false。表中的“省
 
 | 参数 | 类型 | 默认值 | 示例值 | 用途、可选值与限制 |
 | --- | --- | --- | --- | --- |
+| `workers` | 非负整数 | `1` | `2` | 每次运行的终产物并行进程数。省略或填 1 为串行。0 自动选择，最多 8。大于 1 时并行枚举、优化、评估和终检。按输入顺序汇总，独立于 assembly.n_workers。 |
+| `chunk_size` | 正整数 | `16` | `16` | 终产物每个任务包的候选数上限。小批次会自动缩小任务包。与 assembly.chunk_size 独立，不改变构象分组、择优顺序或产物限额。 |
 | `enumerate_ez` | 布尔 | `true` | `true` | 枚举终产物中可区分、尚未定义的非环双键 E/Z。保留已指定的立体信息。 |
 | `max_stereoisomers` | 正整数 | `16` | `32` | 每条装配路径最多尝试的原始 E/Z 赋值数，去重前计数。检查汇总的 stereo_truncated。 |
 | `ez_ff` | 对象 | 关闭 | 关闭 | 有新 E/Z 赋值时用力场重新优化。与 ez_xtb 互斥，见第 10 节。 |

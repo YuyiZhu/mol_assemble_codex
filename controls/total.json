@@ -1,0 +1,77 @@
+{
+  "description": "32 核示例。输入为当前目录的 fragments_dedupe.csv，双单元核心、对称双键拓展一层。",
+  "input_csv": "fragments_dedupe.csv",
+  "frag_db": "runs/total/fragments.db",
+  "prod_db": "runs/total/products.db",
+  "fragments": "input",
+  "clean": false,
+  "parallel_runs": 16,
+  "ingest": {
+    "_comment": "如需沿用 CSV 中的编号，请将 id_col 改为对应列名。",
+    "smiles_col": "smiles",
+    "id_col": "",
+    "method": "ff",
+    "ff": "MMFF",
+    "ff_max_iters": 1200,
+    "workers": 32,
+    "strict": true
+  },
+  "auto_core": {
+    "workers": 32,
+    "types": ["double"],
+    "join_bond_type": 2,
+    "open_bond_type": 2,
+    "opposite_units": true,
+    "dedupe_cores": true,
+    "dedupe_site_pairs": true,
+    "prefer_c2": true,
+    "all_sites": true,
+    "max_per_type": "all",
+    "enumerate_ez": true,
+    "max_stereoisomers": 32,
+    "preserve_assigned_stereo": true,
+    "xtb_filter": {
+      "enabled": true,
+      "xtb_bin": "xtb",
+      "gfn": "2",
+      "max_dihedral_deg": 60.0,
+      "timeout_sec": 600.0,
+      "require_xtb": true
+    }
+  },
+  "assembly": {
+    "symmetric": true,
+    "layers": 1,
+    "fragment_ids": null,
+    "n_workers": 2,
+    "chunk_size": 64,
+    "splice": {"bond_type": 2, "sample_select": "geometry"},
+    "layer_rules": {"both": [{"bond_order": 2}]},
+    "xtb_filter": {
+      "enabled": true,
+      "xtb_bin": "xtb",
+      "gfn": "ff",
+      "max_dihedral_deg": 60.0,
+      "timeout_sec": 600.0,
+      "require_xtb": true
+    }
+  },
+  "final": {
+    "workers": 2,
+    "chunk_size": 16,
+    "enumerate_ez": true,
+    "max_stereoisomers": 32,
+    "max_conformers_per_product": 4,
+    "dedupe_against_db": false,
+    "verify_3d_c2": true,
+    "c2_3d_tolerance": 0.5,
+    "assess": {"relax": true, "relax_radius": 100, "relax_max_iters": 1200}
+  },
+  "output": {
+    "merge_runs": true,
+    "unique_structures": true,
+    "csv": "runs/total/products.csv",
+    "sdf": "runs/total/products.sdf",
+    "summary_json": "runs/total/summary.json"
+  }
+}

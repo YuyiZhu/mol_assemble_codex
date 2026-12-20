@@ -41,6 +41,7 @@ from . import assess, chem, provenance, selection, stereo, templates
 from .config import AssemblyConfig, AssessConfig, CoreSpec, PrepConfig, SpliceConfig, config_to_dict
 from .core_preparation import CorePreparation, with_open_sites
 from .db import Database
+from .finalization import FinalRunner
 from .fragments import FragmentLibrary
 from .models import (
     FragmentSpec, Kind, atom_sources_to_json,
@@ -446,10 +447,11 @@ class SymmetricJobSearch:
         )
         try:
             frontier = [state]
-            for depth in range(1, self.layers + 1):
-                frontier = self._grow(frontier, depth)
-                if not frontier:
-                    break
+            with FinalRunner(self.config, self.counters) as final_runner:
+                for depth in range(1, self.layers + 1):
+                    frontier = self._grow(frontier, depth, final_runner)
+                    if not frontier:
+                        break
         finally:
             self._executor.shutdown(wait=True, cancel_futures=False)
 
@@ -713,8 +715,8 @@ class SymmetricJobSearch:
         # Both arms use independent copies of the very same labelled template.
         return self._splice_pair(parent, fid, (plan.attach, plan.attach))
 
-    def _grow(self, frontier, depth):
-        from .assembly import _finish_candidates, _Runner
+    def _grow(self, frontier, depth, final_runner):
+        from .assembly import _finish_candidates
 
         terminal = depth == self.layers
         jobs = self._jobs(frontier, depth)
@@ -778,9 +780,7 @@ class SymmetricJobSearch:
                         route=state.route + (fid,),
                     ))
             if finals:
-                with _Runner(1, self.library, self.config) as runner:
-                    _finish_candidates(self.db, finals, runner, self.config, self.run_id,
-                                       self.counters, ids, check=self._check_final)
+                _finish_candidates(self.db, finals, final_runner, self.config, self.run_id, self.counters, ids)
             if self.progress:
                 self.progress({"event": "symmetric_job", "depth": depth,
                                "arms": self.counters["inserted"]["arm"], "products": len(ids)})
@@ -803,21 +803,22 @@ class SymmetricJobSearch:
             "left_atoms": pair["left_atoms"], "right_atoms": pair["right_atoms"],
         }
 
-    def _check_final(self, state, report):
-        # E/Z expansion and the optional relaxation both happen after splicing.
-        mol = chem.load_molblock(report.relaxed_molblock or state["molblock"])
-        left, right = state["left_atoms"], state["right_atoms"]
-        if not _arms_graph_symmetric(mol, left, right):
-            self.counters["symmetry_rejected"] += 1
+
+def check_final_symmetry(state, report, config, stats):
+    # E/Z expansion and the optional relaxation both happen after splicing.
+    mol = chem.load_molblock(report.relaxed_molblock or state["molblock"])
+    left, right = state["left_atoms"], state["right_atoms"]
+    if not _arms_graph_symmetric(mol, left, right):
+        stats["symmetry_rejected"] += 1
+        return False
+    report.details["arm_exchange"] = True
+    if config.verify_3d_c2:
+        rmsd = _halfturn_rmsd(mol, left, right)
+        if rmsd > float(config.c2_3d_tolerance):
+            stats["symmetry_3d_rejected"] += 1
             return False
-        report.details["arm_exchange"] = True
-        if self.config.verify_3d_c2:
-            rmsd = _halfturn_rmsd(mol, left, right)
-            if rmsd > float(self.config.c2_3d_tolerance):
-                self.counters["symmetry_3d_rejected"] += 1
-                return False
-            report.metrics["c2_rmsd_A"] = rmsd
-        return True
+        report.metrics["c2_rmsd_A"] = rmsd
+    return True
 
 
 def run_symmetric_assembly(

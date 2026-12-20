@@ -205,6 +205,48 @@ def test_next_order_constrains_growth_before_distance():
     assert all(p.attach.h_count == p.growth[0].h_count == 2 for p in plans)
 
 
+@pytest.mark.parametrize("symmetric", [False, True])
+def test_final_parallel_matches_serial_across_batches(symmetric):
+    lib = example()
+    cfg = config(symmetric=symmetric, verify_3d_c2=symmetric, c2_3d_tolerance=5.0,
+                 assess=AssessConfig(relax=True, relax_max_iters=1200),
+                 final_arm_max_dihedral_deg=90, dedupe_against_db=False, store_rejected=True)
+    cfg.fragment_ids = ["b", "n"]
+    cfg.core.units = ["e"]
+    cfg.final_ez_ff.enabled = True
+    cfg.final_ez_ff.max_iters = 1500
+
+    def capture(workers, chunk):
+        cfg.final_workers, cfg.final_chunk_size = workers, chunk
+        with Database(":memory:") as db:
+            result = run_assembly(db, lib, cfg)
+            assert result.ok and result.final_product_ids, result.error
+            stats = result.stats
+            assert stats["final_workers"] == workers and stats["final_chunk_size"] == chunk
+            assert stats["stereo_refined"] > 1
+            products = list(db.iter_products(kind="product", run_id=result.run_id))
+            assert all(provenance.verify_provenance(db, lib, p.product_id)["ok"] for p in products)
+            records = [(p.smiles, p.status, p.molblock, p.seed_json, p.assessment.to_dict(),
+                        db.list_conformers(p.product_id)) for p in products]
+            skip = {"elapsed_sec", "timings", "throughput_ops_per_sec", "final_workers", "final_chunk_size"}
+            return records, {k: v for k, v in stats.items() if k not in skip}
+
+    assert capture(1, 16) == capture(2, 1)
+
+
+def test_final_parallel_truncation_and_db_deduplication():
+    cfg = config(final_workers=2, final_chunk_size=16, max_stereoisomers=1, max_products=1)
+    cfg.core.units = ["e"]
+    lib = example()
+    with Database(":memory:") as db:
+        first = run_assembly(db, lib, cfg)
+        second = run_assembly(db, lib, cfg)
+        assert first.ok and second.ok
+        assert first.stats["truncated"] is first.stats["stereo_truncated"] is True
+        assert len(first.final_product_ids) == 1
+        assert not second.final_product_ids and second.stats["dedupe_db"] == 1
+
+
 def test_relax_cannot_hide_inverted_stereo(monkeypatch, mol_from_smiles):
     from molassembly import stereo
     mol = mol_from_smiles("C/C=C/C")
@@ -213,3 +255,14 @@ def test_relax_cannot_hide_inverted_stereo(monkeypatch, mol_from_smiles):
     assert result.relaxed_molblock is None
     assert "RELAX_FAILED" in result.flags
     assert "inverted" in result.details["relax"]["error"]
+
+
+def test_molblock_keeps_unassigned_neighbors_of_an_assigned_alkene(mol_from_smiles):
+    from molassembly import stereo
+    original = mol_from_smiles("ClC=C/C=C/C=CCl")
+    restored = chem.load_molblock(chem.mol_to_molblock(original))
+    assert len(stereo.undefined_bonds(restored)) == len(stereo.undefined_bonds(original)) == 2
+    assert chem.mol_properties(restored)["inchi_key"] == chem.mol_properties(original)["inchi_key"]
+    keys = [{chem.mol_properties(v.mol)["inchi_key"] for v in stereo.variants(m, True, 16)}
+            for m in (original, restored)]
+    assert keys[0] == keys[1] and len(keys[0]) == 3

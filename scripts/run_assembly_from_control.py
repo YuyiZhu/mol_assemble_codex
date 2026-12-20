@@ -58,6 +58,7 @@ def main() -> int:
     for summary in report.run_summaries:
         stats = summary["stats"]
         print(f"  {summary['core']['core_id']}  products={stats['final_products']} "
+              f"final_workers={stats['final_workers']} final_chunk_size={stats['final_chunk_size']} "
               f"rejected={stats['rejected']} symmetry_dropped={stats.get('symmetry_rejected', 0)} "
               f"3d_dropped={stats.get('symmetry_3d_rejected', 0)} truncated={stats['truncated']}")
     for path in report.exported_files:

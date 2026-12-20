@@ -36,7 +36,7 @@ tr:hover td{background:#f2f7fa!important}
 @media print{header{padding:0}.bar,nav{display:none}.container{display:block;padding:0}.group table,table{min-width:0!important;table-layout:fixed;font-size:9pt}.scroll,pre{overflow:visible}pre code{color:var(--ink);white-space:pre-wrap}th,td{padding:5px}tr{break-inside:avoid}h2{break-after:avoid}html{font-size:10pt}}
 </style></head>
 <body>
-<header><span>MOLASSEMBLY　/　v0.3</span><h1>MolAssembly 0.3 控制文件参数手册</h1></header><div class="bar"><div class="controls"><input type="search" aria-label="搜索参数" placeholder="搜索完整路径、参数名或说明，如 open_sites、双键、评分"><button type="button">清空</button><output aria-live="polite">170 / 170 行</output></div></div><div class="container"><nav aria-label="章节目录"><div id="quick"><a href="#guide">使用方法</a>　<a href="#cores">核心和开放位点</a></div><ol>
+<header><span>MOLASSEMBLY　/　v0.3</span><h1>MolAssembly 0.3 控制文件参数手册</h1></header><div class="bar"><div class="controls"><input type="search" aria-label="搜索参数" placeholder="搜索完整路径、参数名或说明，如 open_sites、双键、评分"><button type="button">清空</button><output aria-live="polite">172 / 172 行</output></div></div><div class="container"><nav aria-label="章节目录"><div id="quick"><a href="#guide">使用方法</a>　<a href="#cores">核心和开放位点</a></div><ol>
 <li><a href="#p1">顶层与文件路径</a></li>
 <li><a href="#p2">片段导入与位点识别</a></li>
 <li><a href="#p3">自动选择核心</a></li>
@@ -58,9 +58,8 @@ tr:hover td{background:#f2f7fa!important}
 <p><strong>如何查表</strong>　把每节的对象路径和字段名连起来，例如 <code>auto_core</code> 下的 <code>open_bond_type</code> 对应 <code>auto_core.open_bond_type</code>。示例值来自 <a href="https://github.com/YuyiZhu/mol_assemble_codex/blob/main/controls/double_symmetric_l1.json" rel="noreferrer" target="_blank">double_symmetric_l1.json</a> 及其默认设置。手动核心一节另用 <code>bridge</code> 演示。过滤器关闭时，其子项仅展示默认值。</p>
 <h2>运行示例</h2>
 <p>在项目根目录执行。示例使用 <a href="https://github.com/YuyiZhu/mol_assemble_codex/blob/main/examples/double_demo.csv" rel="noreferrer" target="_blank">自带的 5 个片段</a> 和 RDKit 力场，无需安装 xTB。</p>
-<pre><code class="language-bash">uv sync --frozen --no-install-project
-.venv/bin/python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --validate-only
-.venv/bin/python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --quiet
+<pre><code class="language-bash">python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --validate-only
+python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --quiet
 </code></pre>
 <p><code>--validate-only</code> 只检查 JSON、字段、部分规则、路径冲突和 CSV 表头。实际片段、位点和几何在运行时检查。<code>--quiet</code> 省略逐个产物的打印。<code>--help</code> 查看命令帮助。这些开关都在命令行指定。</p>
 <p>结果写入 <code>runs/double_demo/</code>。先查看 <code>summary.json</code> 中的 <code>runs[].core</code> 和 <code>runs[].stats</code>，再查阅 <code>products.csv</code>、<code>products.sdf</code>。相对路径从运行命令所在目录解析。复跑会向数据库追加记录并更新同名导出文件。</p>
@@ -868,8 +867,8 @@ tr:hover td{background:#f2f7fa!important}
   }
 }
 </code></pre>
-<pre><code class="language-bash">.venv/bin/python scripts/run_assembly_from_control.py controls/fixed_bridge.json --validate-only
-.venv/bin/python scripts/run_assembly_from_control.py controls/fixed_bridge.json --quiet
+<pre><code class="language-bash">python scripts/run_assembly_from_control.py controls/fixed_bridge.json --validate-only
+python scripts/run_assembly_from_control.py controls/fixed_bridge.json --quiet
 </code></pre>
 <p>更换输入时，请核对 <code>units</code> 中的 ID 是否与 <code>ingest.id_col</code> 一致，并从新片段的位点表重新确定 <code>joins</code> 和 <code>open_sites</code>。</p></section>
 <section id="p6" class="group"><h2>06　显式连接图中的每一条边</h2>
@@ -1642,6 +1641,20 @@ final.assess._comment"><code>_comment</code></td>
 </tr>
 </thead>
 <tbody>
+<tr data-fields="final.workers">
+<td data-field="workers" tabindex="0" title="final.workers"><code>workers</code></td>
+<td>非负整数</td>
+<td><code>1</code></td>
+<td><code>2</code></td>
+<td>每次运行的终产物并行进程数。省略或填 1 为串行。0 自动选择，最多 8。大于 1 时并行枚举、优化、评估和终检。按输入顺序汇总，独立于 assembly.n_workers。</td>
+</tr>
+<tr data-fields="final.chunk_size">
+<td data-field="chunk_size" tabindex="0" title="final.chunk_size"><code>chunk_size</code></td>
+<td>正整数</td>
+<td><code>16</code></td>
+<td><code>16</code></td>
+<td>终产物每个任务包的候选数上限。小批次会自动缩小任务包。与 assembly.chunk_size 独立，不改变构象分组、择优顺序或产物限额。</td>
+</tr>
 <tr data-fields="final.enumerate_ez">
 <td data-field="enumerate_ez" tabindex="0" title="final.enumerate_ez"><code>enumerate_ez</code></td>
 <td>布尔</td>
@@ -1759,7 +1772,7 @@ function update(){
  }
  for(const id of ['guide','notes','quick'])document.getElementById(id).hidden=!!words.length;
  document.getElementById('empty').hidden=n>0;
- count.textContent=n+' / 170 行';
+ count.textContent=n+' / 172 行';
 }
 function onChange(){update();if(window.scrollY>120)window.scrollTo(0,document.querySelector('header').offsetHeight)}
 function clearSearch(){box.value='';onChange();box.focus()}

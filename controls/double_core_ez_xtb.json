@@ -60,6 +60,8 @@
     "n_workers": 1
   },
   "final": {
+    "workers": 2,
+    "chunk_size": 16,
     "assess": {
       "relax": true,
       "relax_max_iters": 1200,

@@ -143,7 +143,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["完整候选"] --> B["第二次 E/Z 枚举<br/>final.enumerate_ez"]
+    A["完整候选<br/>final.workers / final.chunk_size"] --> B["按路径枚举 E/Z，逐构型优化<br/>final.enumerate_ez / ez_ff / ez_xtb"]
     B --> C["按结构身份分组，限制构象数<br/>max_conformers_per_product"]
     C --> D{"需跳过库内已有合格结构？<br/>dedupe_against_db"}
     D -->|"是"| X["跳过候选"]
@@ -160,6 +160,7 @@ flowchart TD
 
 | 步骤 | 对应参数 | 作用与判断 |
 |---|---|---|
+| 07–08 并行调度 | `final.workers`、`final.chunk_size` | 每次运行独立调度终产物，默认串行，每包上限 16。小批次自动减小任务包，按原顺序汇总。 |
 | 07 第二次 E/Z | `final.enumerate_ez`、`max_stereoisomers` | 保留已指定构型，处理新键以及拓展后才可区分的原有双键。上限按完整路径计，默认 16，示例 32。有新赋值时可单独启用 `final.ez_ff` 或 `final.ez_xtb` 再优化，默认都关闭。 |
 | 07 构象分组 | `final.max_conformers_per_product`、`dedupe_against_db` | 同批中相同结构最多取前 4 个候选参与评分，只有一条路径就只评一个。库内去重开启时跳过已有合格结构，写入前再查一次。 |
 | 08 终产物松弛 | `final.assess.relax`、`relax_radius`、`relax_max_iters` | 可选力场松弛，控制可移动原子范围和迭代次数。未收敛或双键立体翻转时保留原坐标并记录 `RELAX_FAILED`。 |
@@ -177,7 +178,7 @@ flowchart TD
 
 ## 每阶段涉及多少项参数
 
-按[参数手册](../controls/parameters.md)的字段组统计，共 16 组、170 个说明条目。相同规则用于多个阶段时只列一次。展开不同父级下的同名字段后，[路径表](../controls/parameters.csv)共有 260 条完整路径。以下为可用项数，包含可选项、对象入口和兼容旧名，无须全部填写。
+按[参数手册](../controls/parameters.md)的字段组统计，共 16 组、172 个说明条目。相同规则用于多个阶段时只列一次。展开不同父级下的同名字段后，[路径表](../controls/parameters.csv)共有 262 条完整路径。以下为可用项数，包含可选项、对象入口和兼容旧名，无须全部填写。
 
 | 首次涉及的步骤 | 手册分组及项数 | 小计 |
 |---|---|---:|
@@ -185,7 +186,7 @@ flowchart TD
 | 04 自动或手动核心 | 自动核心 22、手动核心 10、显式边 5 | 37 |
 | 04、06、07 各自的几何设置 | 拼接 7、力场过滤 4、xTB 过滤 6 | 17 |
 | 05–06 双臂运行与搜索 | 组装 18、按臂指定规则 3、单层规则 7 | 28 |
-| 07–08 终产物处理 | 终产物 13、结构评估 28、评分权重 4 | 45 |
+| 07–08 终产物处理 | 终产物 15、结构评估 28、评分权重 4 | 47 |
 | 09 导出和通用说明 | 导出 6、说明及注释 2 | 8 |
 
 ## 对照运行与结果核查
@@ -193,9 +194,9 @@ flowchart TD
 在仓库根目录运行以下命令。需要可执行的 `xtb`。使用无需 xTB 的示例时，将三条命令里的文件名统一替换为 `double_symmetric_l1_full.json`。
 
 ```bash
-.venv/bin/python scripts/run_assembly_from_control.py controls/double_core_ez_xtb.json --validate-only
-.venv/bin/python scripts/run_assembly_from_control.py controls/double_core_ez_xtb.json --quiet
-.venv/bin/python scripts/audit_double_l1.py controls/double_core_ez_xtb.json
+python scripts/run_assembly_from_control.py controls/double_core_ez_xtb.json --validate-only
+python scripts/run_assembly_from_control.py controls/double_core_ez_xtb.json --quiet
+python scripts/audit_double_l1.py controls/double_core_ez_xtb.json
 ```
 
 本次用仓库自带片段在独立输出目录对照。两组均为一层，保留全部不等价位点对且不限制每类数量。表中箭头表示从保留等价路径改为按构型去重。
@@ -215,4 +216,4 @@ flowchart TD
 - `runs[].core.ez` 给出核心的实际构型标签。`skipped_runs` 记录未入选的异常和失败原因。检查 `core_preparation.stereo_truncated`、`runs[].stats.stereo_truncated` 和 `conformer_truncated` 判断枚举或构象是否被截断。
 - `verified_records` 是合并前核验通过的记录数，`redundant_records` 是导出去重减少的记录数，`products` 是最终导出数。
 
-实现入口见 [控制文件调度](../src/molassembly/control.py)、[核心预处理](../src/molassembly/core_preparation.py)、[位点与对称拓展](../src/molassembly/symmetric.py)、[终产物筛选](../src/molassembly/selection.py) 和 [组装与入库](../src/molassembly/assembly.py)。
+实现入口见 [终产物并行调度](../src/molassembly/finalization.py)、[控制文件调度](../src/molassembly/control.py)、[核心预处理](../src/molassembly/core_preparation.py)、[位点与对称拓展](../src/molassembly/symmetric.py)、[终产物筛选](../src/molassembly/selection.py) 和 [组装与入库](../src/molassembly/assembly.py)。

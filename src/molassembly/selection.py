@@ -35,6 +35,10 @@ def balanced(items: Iterable[T], key: Callable[[T], str], strategy: str) -> list
 
 
 def validate(cfg: AssemblyConfig) -> None:
+    if type(cfg.final_workers) is not int or cfg.final_workers < 0:
+        raise ValueError("final.workers 必须是非负整数")
+    if type(cfg.final_chunk_size) is not int or cfg.final_chunk_size < 1:
+        raise ValueError("final.chunk_size 必须是正整数")
     for obj in (cfg, cfg.assess, cfg.splice, cfg.core_splice, cfg.ff_filter, cfg.xtb_filter,
                 cfg.core_ff_filter, cfg.core_xtb_filter, cfg.final_ez_ff, cfg.final_ez_xtb):
         for key, value in vars(obj).items():
@@ -198,39 +202,46 @@ def final_filters(state, report, cfg, stats):
     return True
 
 
-def stereoisomers(state, config, stats):
+def stereo_assignments(state, config, stats):
+    """Enumerate per route. Optimizations are scheduled individually afterwards."""
     if not config.enumerate_ez or "=" not in state["smiles"]:
-        yield state
-        return
+        return [None]
     mol = chem.load_molblock(state["molblock"])
+    assignments = []
     for variant in stereo.variants(mol, True, int(config.max_stereoisomers)):
         if not variant.recipe:
-            yield state
-            continue
+            return [None]
         if variant.truncated:
             stats["stereo_truncated"] = stats["truncated"] = True
         stats["stereo_assignments"] = stats.get("stereo_assignments", 0) + 1
-        refined = _refine_stereo(variant.mol, config, stats)
-        if refined is None:
-            continue
-        props = chem.mol_properties(refined)
-        info = json.loads(state.get("seed_json") or "{}")
-        info["double_stereo"] = variant.recipe
-        yield {**state, **props, "molblock": chem.mol_to_molblock(refined),
-               "seed_json": json.dumps(info)}
+        assignments.append(variant)
+    return assignments
+
+
+def refine_assignment(job, config, stats):
+    state, variant = job
+    if variant is None:
+        return state
+    refined = _refine_stereo(variant.mol, config, stats)
+    if refined is None:
+        return None
+    props = chem.mol_properties(refined)
+    info = json.loads(state.get("seed_json") or "{}")
+    info["double_stereo"] = variant.recipe
+    return {**state, **props, "molblock": chem.mol_to_molblock(refined),
+            "seed_json": json.dumps(info)}
 
 
 def group_candidates(states, config, stats):
     groups = defaultdict(list)
-    for base in states:
-        for state in stereoisomers(base, config, stats):
-            group = groups[identity(state)]
-            if group:
-                stats["dedupe_in_run"] += 1
-            if len(group) < config.max_conformers_per_product:
-                group.append(state)
-            else:
-                stats["conformer_truncated"] = stats.get("conformer_truncated", 0) + 1
+    for state in states:
+        group = groups[identity(state)]
+        if group:
+            stats["dedupe_in_run"] += 1
+        if len(group) < config.max_conformers_per_product:
+            group.append(state)
+        else:
+            stats["conformer_truncated"] = stats.get("conformer_truncated", 0) + 1
     return balanced(groups.values(), lambda g: stratum(g[0]), config.sampling_strategy)
 
 

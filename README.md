@@ -6,20 +6,33 @@
 
 控制文件按阶段分区。使用 `ingest` 导入片段，用 `auto_core` 或 `manual_core` 构建核心，再由 `assembly` 拓展双臂、`final` 筛选终产物、`output` 导出。各段独立使用默认值。旧控制文件请查看[迁移说明](controls/README.md#从旧控制文件迁移)。
 
-## 运行一个完整示例
+## 在任意任务目录运行
 
-在 Linux 或 macOS 上使用 Python 3.11+ 和 uv。下面的示例使用随仓库提供的 5 个片段和 RDKit 力场，无需 xTB。
+参见[已有 Conda 环境和 32 核集群](docs/09_conda.md)。激活环境后，从 Bash 或 Zsh 加载一次快捷方式。当前目录放自己的 `total.json` 和输入文件。入口始终使用项目的 [scripts/run_assembly_from_control.py](scripts/run_assembly_from_control.py)，无需安装项目。
 
 ```bash
-git clone https://github.com/YuyiZhu/mol_assemble_codex.git
-cd mol_assemble_codex
-uv sync --frozen --no-install-project
-.venv/bin/python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --validate-only
-.venv/bin/python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --quiet
-.venv/bin/python scripts/audit_double_l1.py controls/double_symmetric_l1.json > runs/double_demo/audit.json
+source "$HOME/mol_assemble_codex/scripts/enable_assembly.sh"
+python run_assembly_from_control.py total.json --validate-only
+python run_assembly_from_control.py total.json
 ```
 
-`--validate-only` 只读检查控制字段、路径冲突、CSV 表头与部分规则。片段三维构建、位点资格和可组合性在正式运行时判断。`--quiet` 省略逐个产物的打印。相对路径从**运行命令的当前目录**解析。Windows 可将解释器路径改成 `.venv\Scripts\python.exe`。
+可选的 [32 核模板](controls/total.json) 用 GFN2-xTB 优化核心，接臂时用 GFN-FF，需要可用的 `xtb` 命令。输入为任务目录里的 `fragments_dedupe.csv`。终产物并行度由 `final.workers` 独立控制，任务包大小上限由 `final.chunk_size` 指定。
+
+## 运行一个完整示例
+
+在已有的 Conda 环境中运行。项目需要 Python 3.11+、NumPy ≥ 1.26 和 RDKit ≥ 2025.9.3。下面的示例使用随仓库提供的 5 个片段和 RDKit 力场，无需 xTB。
+
+```bash
+conda activate 你的环境名
+git clone https://github.com/YuyiZhu/mol_assemble_codex.git "$HOME/mol_assemble_codex"
+cd "$HOME/mol_assemble_codex"
+python -c 'import sys, rdkit, numpy; print(sys.version, rdkit.__version__, numpy.__version__)'
+python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --validate-only
+python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --quiet
+python scripts/audit_double_l1.py controls/double_symmetric_l1.json > runs/double_demo/audit.json
+```
+
+`--validate-only` 只读检查控制字段、路径冲突、CSV 表头与部分规则。片段三维构建、位点资格和可组合性在正式运行时判断。`--quiet` 省略逐个产物的打印。相对路径从**运行命令的当前目录**解析。
 
 [全双键对称一层控制文件](controls/double_symmetric_l1.json) 生成 `A=B=B=A`。中间两个 B 是同一核心片段的两份副本，两端 A 也是同一片段的两份副本。A 和 B 可以相同。
 
@@ -70,6 +83,6 @@ uv sync --frozen --no-install-project
 使用旧数据库前建议备份。首次以写入模式打开时会升级到 schema 3。`clean: true` 会在运行前清除目标产物库及其 WAL 文件。新示例默认保留数据库，重新运行会写入新 run，并更新同名导出文件。历史接口和早期基准见 [上游 0.2 文档](README.v0.2.md)，当前行为以本页和 [控制文件指南](controls/README.md) 为准。
 
 ```bash
-.venv/bin/python -m pytest -q -o addopts=''
-.venv/bin/ruff check src scripts tests
+python -m pytest -q -o addopts=''
+python -m ruff check src scripts tests
 ```

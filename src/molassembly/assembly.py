@@ -35,6 +35,7 @@ from rdkit import Chem
 
 from . import chem, provenance, selection, templates
 from .config import AssemblyConfig, AssessConfig, PrepConfig, config_to_dict
+from .finalization import FinalRunner
 from .fragments import FragmentLibrary
 from .models import (
     Kind,
@@ -64,7 +65,7 @@ _WORKER: dict[str, Any] = {}
 
 
 def _worker_init(library_payload: dict[str, dict], worker_config: dict) -> None:
-    from .config import AssessConfig, PrepConfig, SpliceConfig
+    from .config import PrepConfig, SpliceConfig
 
     _WORKER.clear()
     _WORKER["library"] = library_payload
@@ -73,14 +74,7 @@ def _worker_init(library_payload: dict[str, dict], worker_config: dict) -> None:
     splice_cfg = SpliceConfig()
     for key, value in (worker_config.get("splice") or {}).items():
         setattr(splice_cfg, key, value)
-    assess_cfg = AssessConfig()
-    for key, value in (worker_config.get("assess") or {}).items():
-        if key == "weights" and isinstance(value, dict):
-            assess_cfg.weights = {str(k): float(v) for k, v in value.items()}
-        else:
-            setattr(assess_cfg, key, value)
     _WORKER["splice_config"] = splice_cfg
-    _WORKER["assess_config"] = assess_cfg
     xtb_cfg = dict(worker_config.get("xtb_filter") or {})
     _WORKER["xtb_filter"] = xtb_cfg
     _WORKER["xtb_prep_config"] = (
@@ -402,37 +396,49 @@ def _worker_splice_chunk(task: dict) -> list[dict]:
     return out
 
 
-def _worker_assess_chunk(task: dict) -> list[dict]:
-    """对一个 chunk 的分子做结构评估。"""
+def _assess_candidate(state, cfg):
+    """Apply the same assessment and failure policy to intermediate and final states."""
     from . import assess as assess_mod
+    from .models import AssessmentResult
 
-    cfg = AssessConfig() if task.get("intermediate") else _WORKER["assess_config"]
-    results: list[dict] = []
-    for item in task["items"]:
-        key = item["key"]
-        try:
-            mol = chem.load_molblock(item["molblock"])
-            result = assess_mod.assess_molecule(
-                mol,
-                cfg,
-                junction_atoms=tuple(int(x) for x in item.get("junction_atoms") or ()),
-                junctions=item.get("junctions", []),
-                context=item.get("context"),
-            )
-            results.append({"key": key, "ok": True, "assessment": result.to_dict()})
-        except Exception as exc:  # noqa: BLE001 - 评估失败按 reject 处理
-            from .models import AssessmentResult
+    try:
+        mol = chem.load_molblock(state["molblock"])
+        report = assess_mod.assess_molecule(
+            mol, cfg,
+            junction_atoms=tuple(int(x) for x in state.get("junction_atoms") or ()),
+            junctions=state.get("junctions", []),
+            context={
+                "layer": int(state["layer"]),
+                "n_fragments": state.get("n_instances", len(state.get("junctions", [])) + 1),
+                "bond_type": int(state["bond_type"]),
+            },
+        )
+        return AssessmentResult.from_dict(report.to_dict())
+    except Exception as exc:  # 评估失败只淘汰当前构象
+        return AssessmentResult(
+            status=Status.REJECT.value,
+            valid=False,
+            hard_failures=[f"ASSESS_ERROR:{type(exc).__name__}"],
+            scores={"validity": 0.0, "steric": 0.0, "planarity": 0.0, "synth": 0.0, "total": 0.0},
+            metrics={}, details={"error": str(exc)[:500]},
+        )
 
-            fallback = AssessmentResult(
-                status=Status.REJECT.value,
-                valid=False,
-                hard_failures=[f"ASSESS_ERROR:{type(exc).__name__}"],
-                scores={"validity": 0.0, "steric": 0.0, "planarity": 0.0, "synth": 0.0, "total": 0.0},
-                metrics={},
-                details={"error": str(exc)[:500]},
-            )
-            results.append({"key": key, "ok": False, "error": str(exc), "assessment": fallback.to_dict()})
-    return results
+
+def _worker_assess_chunk(task: dict) -> list:
+    cfg = AssessConfig()
+    return [(state["key"], _assess_candidate(state, cfg)) for state in task["items"]]
+
+
+def _assess_final(state, config, stats):
+    report = _assess_candidate(state, config.assess)
+    if not selection.final_filters(state, report, config, stats):
+        return None
+    if config.symmetric:
+        from .symmetric import check_final_symmetry
+
+        if not check_final_symmetry(state, report, config, stats):
+            return None
+    return report
 
 
 # --------------------------------------------------------------------------- #
@@ -446,7 +452,6 @@ class _Runner:
         self._library_payload = library.to_payload()
         self._worker_cfg = {
             "splice": asdict(config.splice),
-            "assess": _assess_config_to_dict(config),
             "xtb_filter": {
                 "enabled": bool(config.xtb_filter.enabled),
                 "xtb_bin": str(config.xtb_filter.xtb_bin),
@@ -493,10 +498,6 @@ class _Runner:
         if self._pool is None:
             return [fn(task) for task in tasks]
         return list(self._pool.map(fn, tasks, chunksize=1))
-
-
-def _assess_config_to_dict(config: AssemblyConfig) -> dict:
-    return asdict(config.assess)
 
 
 # --------------------------------------------------------------------------- #
@@ -727,41 +728,6 @@ def _insert_states(
     return inserted, duplicates
 
 
-def _assess_states(
-    runner: _Runner,
-    states: list[dict],
-    *,
-    config: AssemblyConfig,
-    chunk_size: int = 32,
-    intermediate: bool = False,
-) -> dict[int, Any]:
-    """并行评估，返回 ``state_key -> AssessmentResult``。"""
-    from .models import AssessmentResult
-
-    items: list[dict] = []
-    for state in states:
-        items.append(
-            {
-                "key": int(state["key"]),
-                "molblock": state["molblock"],
-                "junction_atoms": state.get("junction_atoms") or [],
-                "junctions": state.get("junctions", []),
-                "context": {
-                    "layer": int(state["layer"]),
-                    "n_fragments": state.get("n_instances", len(state.get("junctions", [])) + 1),
-                    "bond_type": int(state["bond_type"]),
-                },
-            }
-        )
-    tasks = [{"items": items[i:i + chunk_size], "intermediate": intermediate}
-             for i in range(0, len(items), chunk_size)]
-    out: dict[int, AssessmentResult] = {}
-    for chunk_result in runner.run(_worker_assess_chunk, tasks):
-        for item in chunk_result:
-            out[int(item["key"])] = AssessmentResult.from_dict(item.get("assessment"))
-    return out
-
-
 def _assess_intermediates_if_needed(
     runner: "_Runner",
     states: list[dict],
@@ -772,7 +738,8 @@ def _assess_intermediates_if_needed(
     if not config.assess_intermediates or not states:
         return {}
     t0 = time.perf_counter()
-    assessments = _assess_states(runner, states, config=config, intermediate=True)
+    tasks = [{"items": states[i:i + 32]} for i in range(0, len(states), 32)]
+    assessments = dict(pair for chunk in runner.run(_worker_assess_chunk, tasks) for pair in chunk)
     stats["timings"]["assess_sec"] = stats["timings"].get("assess_sec", 0.0) + (
         time.perf_counter() - t0
     )
@@ -780,13 +747,13 @@ def _assess_intermediates_if_needed(
     return assessments
 
 
-def _finish_candidates(db, states, runner, config, run_id, stats, ids, *, check=None):
+def _finish_candidates(db, states, runner: FinalRunner, config, run_id, stats, ids):
     """Score alternatives, select one per identity and cap only accepted results.
 
     Recheck the cross-run policy under a write lock: parallel core runs can
     finish while the (potentially expensive) assessment is still executing.
     """
-    groups = selection.group_candidates(states, config, stats)
+    groups = selection.group_candidates(runner.isomers(states), config, stats)
     if config.dedupe_against_db:
         groups = selection.exclude_existing(db, groups, stats)
     if not groups:
@@ -795,14 +762,13 @@ def _finish_candidates(db, states, runner, config, run_id, stats, ids, *, check=
     for key, state in enumerate(flat):
         state["key"] = key
     start = time.perf_counter()
-    reports = _assess_states(runner, flat, config=config)
+    reports = dict(enumerate(runner.map(_assess_final, flat)))
     stats["timings"]["assess_sec"] += time.perf_counter() - start
     stats["assessed"] += len(groups)
     stats["assessed_conformers"] = stats.get("assessed_conformers", 0) + len(flat)
     accepted, rejected = [], []
     for group in groups:
-        group = [s for s in group if selection.final_filters(s, reports[s["key"]], config, stats)
-                 and (not check or check(s, reports[s["key"]]))]
+        group = [s for s in group if reports[s["key"]] is not None]
         if not group:
             continue
         best = selection.select_conformer(group, reports, stats)
@@ -1233,9 +1199,10 @@ def run_assembly(
                 }
             ]
 
+        final_runner = FinalRunner(config, stats)
         if final_states:
-            emit({"event": "assess_start", "states": len(final_states), "workers": stats["n_workers"]})
-            with _Runner(stats["n_workers"], library, config) as runner:
+            emit({"event": "assess_start", "states": len(final_states), "workers": final_runner.workers})
+            with final_runner as runner:
                 _finish_candidates(db, final_states, runner, config, run_id, stats, result.final_product_ids)
             emit({"event": "assess_done", "assessed": stats["assessed"],
                   "elapsed_sec": round(stats["timings"]["assess_sec"], 3)})

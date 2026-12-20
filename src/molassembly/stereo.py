@@ -113,6 +113,15 @@ class Variant:
     recipe: list[list[int]]
     truncated: bool = False
 
+    def __getstate__(self):
+        # Preserve coordinates across the enumeration and optimization workers.
+        props = Chem.PropertyPickleOptions
+        return self.mol.ToBinary(props.AllProps | props.CoordsAsDouble), self.recipe, self.truncated
+
+    def __setstate__(self, state):
+        binary, self.recipe, self.truncated = state
+        self.mol = Chem.Mol(binary)
+
 
 def variants(mol: Chem.Mol, enabled: bool, limit: int):
     """Enumerate only valid E/Z centers. Cap raw assignments before search."""

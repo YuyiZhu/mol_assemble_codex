@@ -4,15 +4,14 @@
 
 查找某个字段的默认值、取值范围或互斥条件，请看 [完整参数手册](parameters.md)。可直接跳转到 [自动选择核心](parameters.md#p3)、[手动指定核心和开放位点](parameters.md#p5)、[分层规则](parameters.md#p8) 和 [评分与松弛](parameters.md#p12)。也可以下载 [完整字段路径 CSV](parameters.csv) 或在浏览器中打开下载后的 [离线搜索版 HTML](parameters.html)。
 
-从项目根目录执行。控制文件可以放在任意位置。JSON 中的相对路径相对于**当前工作目录**，路径中有空格时在 shell 中加引号。
+以下示例从项目根目录执行。也可[在任务目录用已有的 Conda 环境运行](../docs/09_conda.md)。控制文件可以放在任意位置。JSON 中的相对路径相对于**当前工作目录**，路径中有空格时在 shell 中加引号。
 
 ```bash
-uv sync --frozen --no-install-project
-.venv/bin/python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --validate-only
-.venv/bin/python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --quiet
+python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --validate-only
+python scripts/run_assembly_from_control.py controls/double_symmetric_l1.json --quiet
 ```
 
-完整示例都自带 CSV。推荐复制其中一个，为新任务修改输入和输出路径。
+[32 核模板 total.json](total.json) 读取当前目录下的 `fragments_dedupe.csv`。下表中的示例自带 CSV。使用自己的数据时建议将输入和输出放在独立任务目录。
 
 | 控制文件 | 任务 |
 |---|---|
@@ -33,9 +32,9 @@ uv sync --frozen --no-install-project
 从项目根目录运行下列命令。完整版使用 [自带的 5 个片段](../examples/double_demo.csv)，输出单独写到 `runs/double_demo_full/`。输入和输出文件均可替换，`_comment` 只作说明，保留或删除都可以。
 
 ```bash
-.venv/bin/python scripts/run_assembly_from_control.py controls/double_symmetric_l1_full.json --validate-only
-.venv/bin/python scripts/run_assembly_from_control.py controls/double_symmetric_l1_full.json --quiet
-.venv/bin/python scripts/audit_double_l1.py controls/double_symmetric_l1_full.json
+python scripts/run_assembly_from_control.py controls/double_symmetric_l1_full.json --validate-only
+python scripts/run_assembly_from_control.py controls/double_symmetric_l1_full.json --quiet
+python scripts/audit_double_l1.py controls/double_symmetric_l1_full.json
 ```
 
 本例自动选择对称的核心位点对，双臂拓展模式由 `assembly.symmetric` 控制。若要固定核心，删除 `auto_core`，再按 [手动核心示例](parameters.md#p5) 设置 `manual_core`。一层任务两侧共用 `layer_rules.both`，末层没有下一步延伸位点，因此省略 `growth_smarts`。
@@ -84,12 +83,22 @@ uv sync --frozen --no-install-project
 | `auto_core.workers` | 拼接候选核心，分别优化各个构型并筛选开放位点 | 1，串行 |
 | 顶层 `parallel_runs` | 对入选的核心、位点对与层数组合分别运行拓展 | 1，串行 |
 | `assembly.n_workers` | 单次拓展中的候选任务 | 0，自动选择 |
+| `final.workers` | 每次运行的终产物 E/Z、优化、评估和终检 | 1，串行 |
+| `final.chunk_size` | 单个终产物任务包的候选数上限 | 16 |
 
 只想并行准备核心，在现有 `auto_core` 内加入 `"workers": 4` 即可。填 0 时按 CPU 数自动选择，最多 8 个进程。填 1 或省略时在主进程执行。较小的任务可能串行更快。
 
 主进程按枚举顺序对拼接结果去重，再将同一核心的 E、Z 分给不同任务。每个构型独立做碰撞检查、已启用的优化和开放位点筛选。主进程按原顺序汇总后排序、限量。核心进程池在分子拓展前关闭。并行时每个核心任务启动的 xTB 使用单线程环境，避免多份 xTB 同时占满全部 CPU。串行模式沿用当前环境。
 
 运行后查看 `summary.json` 的 `core_preparation.requested_workers` 和 `core_preparation.workers`，分别表示配置值和解析后的并行上限。实际同时运行的任务数还取决于候选数量。
+
+### 终产物并行
+
+普通模式和对称模式都读取 `final.workers`。1 串行，0 自动选择，最多 8 个进程，正整数指定进程数上限。每次运行复用一个终产物进程池。不同装配路径可以并行枚举 E/Z，同一路径上的不同构型也能分开优化。随后按分子身份分组，分别进行松弛、评分、二面角和适用的对称性检查。主进程按原顺序择优、限量并写库。跨运行去重开启时，先写入的合格记录会占用该分子身份。
+
+`final.chunk_size` 指定一个任务包最多装几个候选。小批次会自动缩小任务包，两个构型也能分给两个工作进程。这个参数不改变枚举上限、组内构象数和入库限额。最终并行设置记录在 `summary.json` 的 `runs[].stats.final_workers` 与 `runs[].stats.final_chunk_size` 中。任务很少时，设置 `workers=1` 可以省去启动进程的开销。
+
+同一次运行的接臂和终检交替进行。若底层计算单线程，CPU 预算可按 `parallel_runs × max(assembly.n_workers, final.workers)` 估算，自动值先换成实际进程或线程数。导入和自动核心在更早的独立阶段执行。多次运行共享同一 SQLite 文件，建议留意内存和写入等待。
 
 ## 核心和键级
 
@@ -116,6 +125,8 @@ uv sync --frozen --no-install-project
     "layer_rules": {"both": [{"bond_order": 2}]}
   },
   "final": {
+    "workers": 2,
+    "chunk_size": 16,
     "verify_3d_c2": true,
     "c2_3d_tolerance": 0.5
   }
@@ -136,9 +147,9 @@ uv sync --frozen --no-install-project
 在项目根目录运行 [示例](double_core_ez_xtb.json)。它读取 [两个片段](../examples/core_ez_demo.csv)，用力场预处理原始片段，使用外部 GFN2-xTB 优化拼好的核心。终产物采用力场松弛。执行前请确保 `xtb` 在 PATH 中，或修改 `auto_core.xtb_filter.xtb_bin`。
 
 ```bash
-.venv/bin/python scripts/run_assembly_from_control.py controls/double_core_ez_xtb.json --validate-only
-.venv/bin/python scripts/run_assembly_from_control.py controls/double_core_ez_xtb.json --quiet
-.venv/bin/python scripts/audit_double_l1.py controls/double_core_ez_xtb.json
+python scripts/run_assembly_from_control.py controls/double_core_ez_xtb.json --validate-only
+python scripts/run_assembly_from_control.py controls/double_core_ez_xtb.json --quiet
+python scripts/audit_double_l1.py controls/double_core_ez_xtb.json
 ```
 
 1. **拼接和去重**　按位点规则拼接，默认执行 RDKit 化学合法性检查。`dedupe_cores: true` 合并等价连接及重复核心。此时只收集剩余位点。
@@ -192,14 +203,14 @@ uv sync --frozen --no-install-project
 - 单独导出已有 run 时可运行下方命令。`latest` 仅指最近的一个 run。跨多个核心的合并结果请使用控制文件 `output`。
 
 ```bash
-.venv/bin/python scripts/export_products.py --db runs/double_demo/products.db --run-id latest \
+python scripts/export_products.py --db runs/double_demo/products.db --run-id latest \
   --out-sdf runs/double_demo/last.sdf --out-csv runs/double_demo/last.csv
 ```
 
 针对 `A=B=B=A` 的单层全双键任务，启用 `merge_runs` 和 `unique_structures` 并同时导出 CSV、SDF 后可单独复核。
 
 ```bash
-.venv/bin/python scripts/audit_double_l1.py controls/double_symmetric_l1.json > runs/double_demo/audit.json
+python scripts/audit_double_l1.py controls/double_symmetric_l1.json > runs/double_demo/audit.json
 ```
 
 复核会断开三条新键，恢复氢并核对片段连接图，独立检查分子身份、数据库坐标、重原子二阶映射和 C2 偏差。图映射超过 100,000 个时报告上限。

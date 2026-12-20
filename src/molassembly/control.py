@@ -49,7 +49,7 @@ _FINAL_FIELDS = {
     "enumerate_ez", "max_stereoisomers", "max_conformers_per_product", "max_products",
     "verify_3d_c2", "c2_3d_tolerance", "dedupe_against_db", "store_rejected", "assess",
 }
-_FINAL_ONLY = {"ez_ff", "ez_xtb", "core_max_dihedral_deg", "arm_max_dihedral_deg"}
+_FINAL_ONLY = {"ez_ff", "ez_xtb", "core_max_dihedral_deg", "arm_max_dihedral_deg", "workers", "chunk_size"}
 
 
 def _normalize_sections(data: dict) -> dict:

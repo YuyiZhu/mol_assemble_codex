@@ -133,6 +133,8 @@ def test_manual_core_settings_are_not_inherited_from_arms(tmp_path):
 
 
 @pytest.mark.parametrize("bad", [
+    {"workers": -1}, {"workers": True}, {"workers": None}, {"workers": "2"}, {"workers": 1.2},
+    {"chunk_size": 0}, {"chunk_size": False}, {"chunk_size": None}, {"chunk_size": 1.5},
     {"ez_ff": {"enabled": True}, "ez_xtb": {"enabled": True}},
     {"core_max_dihedral_deg": -1}, {"arm_max_dihedral_deg": True},
     {"ez_ff": {"max_dihedral_deg": 30}}, {"splice": {}}, {"enumerate_ez": "true"},
@@ -143,6 +145,23 @@ def test_final_section_validation(tmp_path, bad):
     data["final"] = bad
     with pytest.raises(ValueError):
         runner(tmp_path, data).validate()
+
+
+def test_final_parallelism_is_independent(tmp_path):
+    from molassembly.config import assembly_config_from_dict, config_to_dict
+    from molassembly.finalization import FinalRunner
+    data = make_config(tmp_path)
+    data["assembly"].update(n_workers=3, chunk_size=7)
+    cfg = runner(tmp_path, data)._make_config()
+    assert (cfg.final_workers, cfg.final_chunk_size) == (1, 16)
+    data["final"] = {"workers": 0, "chunk_size": 9,
+                     "dedupe_against_db": data["assembly"].pop("dedupe_against_db")}
+    job = runner(tmp_path, data)
+    job.validate()
+    cfg = assembly_config_from_dict(config_to_dict(job._make_config()))
+    assert (cfg.n_workers, cfg.chunk_size) == (3, 7)
+    assert (cfg.final_workers, cfg.final_chunk_size) == (0, 9)
+    assert 1 <= FinalRunner(cfg, {}).workers <= 8
 
 
 def test_mixed_control_layouts_are_rejected_before_writing(tmp_path):
