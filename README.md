@@ -2,6 +2,8 @@
 
 用 JSON 控制文件从片段 CSV 构建分子，按位点、键级和左右臂规则枚举，生成三维结构，保留每步装配记录并导出 CSV 和 SDF。基于 [YuyiZhu/Mol_Assemble](https://github.com/YuyiZhu/Mol_Assemble) 的 [43c7b58](https://github.com/YuyiZhu/Mol_Assemble/commit/43c7b58927ebadc04772df3a4c1f7a497f5f676f) 继续开发，保留原项目的 [MIT 许可](LICENSE)。
 
+[控制文件指南](controls/README.md) · [完整参数手册](controls/parameters.md) · [字段路径 CSV](controls/parameters.csv) · [离线搜索版 HTML](controls/parameters.html)
+
 ## 运行一个完整示例
 
 在 Linux 或 macOS 上使用 Python 3.11+ 和 uv。下面的示例使用随仓库提供的 5 个片段和 RDKit 力场，无需 xTB。

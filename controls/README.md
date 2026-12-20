@@ -1,5 +1,7 @@
 # JSON 控制文件指南
 
+查找某个字段的默认值、取值范围或互斥条件，请看 [完整参数手册](parameters.md)。可直接跳转到 [自动选择核心](parameters.md#p3)、[手动指定核心和开放位点](parameters.md#p5)、[分层规则](parameters.md#p8) 和 [评分与松弛](parameters.md#p12)。也可以下载 [完整字段路径 CSV](parameters.csv) 或在浏览器中打开下载后的 [离线搜索版 HTML](parameters.html)。
+
 从项目根目录执行。控制文件可以放在任意位置。JSON 中的相对路径相对于**当前工作目录**，路径中有空格时在 shell 中加引号。
 
 ```bash
