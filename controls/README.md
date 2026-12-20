@@ -97,6 +97,8 @@ uv sync --frozen --no-install-project
 
 ## 导出、回放和复跑
 
+参阅 [数据库结构、字段与表关系](../docs/07_database.md) 和 [位点编号示例](../docs/07_database.md#sites)，可对照控制文件的 `core.open_sites` 与数据库中的 `open_sites_json`。
+
 - `output.csv`、`sdf`、`png`、`summary_json` 均可选。`merge_runs: true` 将本次多个 run 写入同一组文件。`unique_structures: true` 在全量回放通过后按 InChIKey 去重，缺失时按规范 SMILES。`verified_records` 为合并前核验条数，`redundant_records` 为合并掉的等价路径，`products` 为最终保留条数。
 - `assembly.store_rejected: true` 可保存拒绝记录，控制文件导出仍只包含 `pass` 和 `warn`。`dedupe_against_db: true` 跳过库内历史合格结构。设为 `false` 适合比较不同运行，同时避免第二次导出变空。
 - schema 3 的 `molecules` 视图按身份汇总记录。`products` 按 run 和路径保留核心、臂、终产物，`conformers` 保存候选装配坐标、评分及来源，`runs` 保存配置和统计。装配回放验证分子图和来源，几何优化结果以库中保存的坐标为准。

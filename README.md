@@ -2,7 +2,7 @@
 
 用 JSON 控制文件从片段 CSV 构建分子，按位点、键级和左右臂规则枚举，生成三维结构，保留每步装配记录并导出 CSV 和 SDF。基于 [YuyiZhu/Mol_Assemble](https://github.com/YuyiZhu/Mol_Assemble) 的 [43c7b58](https://github.com/YuyiZhu/Mol_Assemble/commit/43c7b58927ebadc04772df3a4c1f7a497f5f676f) 继续开发，保留原项目的 [MIT 许可](LICENSE)。
 
-[控制文件指南](controls/README.md) · [完整参数手册](controls/parameters.md) · [字段路径 CSV](controls/parameters.csv) · [离线搜索版 HTML](controls/parameters.html)
+[控制文件指南](controls/README.md) · [完整参数手册](controls/parameters.md) · [参数路径 CSV](controls/parameters.csv) · [离线搜索版 HTML](controls/parameters.html) · [数据库结构与表关系](docs/07_database.md)
 
 ## 运行一个完整示例
 
@@ -33,6 +33,8 @@ uv sync --frozen --no-install-project
 **换成自己的 CSV** 时先复制示例 JSON，再修改 `input_csv`、`ingest.id_col`、`ingest.smiles_col` 和全部输出路径。没有稳定 ID 列就删除 `id_col`。请为不同的数据集使用独立目录。`fragments: "input"` 只使用本次输入中的片段。详细规则、筛选和其他例子见 [控制文件指南](controls/README.md)。
 
 ## 查看结果
+
+查阅 [数据库字段字典](docs/database_fields.csv) 或 [只读 SQL 示例](docs/07_database.md#queries)，可以从导出的 `product_id` 回溯核心和两臂。统计终产物记录时请筛选 `products.kind='product'`，跨运行统计至少一次入选的独立结构时请在 `molecules` 中筛选 `accepted_records > 0`。
 
 | 示例输出 | 内容 |
 |---|---|

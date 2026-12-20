@@ -1,0 +1,78 @@
+﻿对象类型,对象名,列序号（从1开始）,字段名,声明类型或视图结果类型,约束,SQL默认值,声明外键及删除规则,逻辑关联或计算来源,显式索引,字段说明
+表,runs,1,run_id,TEXT,PK,无,,,,库内一次导入或组装的标识。以此列关联同库的行记录或装配节点。程序要求非空且不能复用。
+表,runs,2,config_json,TEXT,NN,'{}',,,,本次运行的配置对象。导入记录含 kind、csv 和 config。组装记录含 core、layers、fragment_ids、assess 等解析后的组装参数。
+表,runs,3,started_at,TEXT,NN,'',,,,运行开始时间，程序通常写 UTC。
+表,runs,4,finished_at,TEXT,可空,无,,,,运行结束时间。刚创建或未正常结束时可为 NULL。
+表,runs,5,status,TEXT,NN,'running',,,,运行状态。初始 running，正常结束 completed，导入部分失败 completed_with_errors，组装异常可为 failed。
+表,runs,6,stats_json,TEXT,NN,'{}',,,,结束时写入的统计对象。导入可查 counts、n_rows，组装可查 final_products、rejected、truncated、timings 等。两种任务的键不同。
+表,fragments,1,fragment_id,TEXT,PK,无,,,,片段 ID。CSV 导入可沿用 ingest.id_col 指定的值，未指定时程序按结构身份生成。作为字符串使用，保留前导零。
+表,fragments,2,name,TEXT,NN,'',,,,片段显示名，允许重名或空串。
+表,fragments,3,molblock,TEXT,NN,'',,,,片段的三维 MolBlock 文本，通常含显式氢。片段位点与来源原子都按这里的顺序编号。
+表,fragments,4,smiles,TEXT,NN,'',,,,片段的规范 SMILES，保留已指明的立体信息。
+表,fragments,5,inchi_key,TEXT,NN,'',,,idx_fragments_inchi_key,片段的完整 InChIKey。导入流程按此识别重复结构，数据库只建普通索引。
+表,fragments,6,formula,TEXT,NN,'',,,,分子式。
+表,fragments,7,n_atoms,INTEGER,NN,0,,,,MolBlock 中的原子数，包含显式氢。
+表,fragments,8,n_heavy_atoms,INTEGER,NN,0,,,,重原子数，按原子序数大于 1 统计。
+表,fragments,9,sites_json,TEXT,NN,'[]',,,,候选位点的有序数组。数组下标是片段位点序号，元素内的 atom_idx 和 h_idx 是原子序号。
+表,fragments,10,source,TEXT,NN,'',,,,片段来源说明。CSV 导入示例为 csv:double_demo.csv#row0。
+表,fragments,11,props_json,TEXT,NN,'{}',,ingest_run_id → 片段库 runs.run_id（可缺失）,,附加属性对象。常见键有 n_sites、n_site_classes、mw、prep、source_smiles 和 ingest_run_id。手工入库时可能只有部分键。
+表,fragments,12,created_at,TEXT,NN,'',,,,片段记录创建时间。
+表,fragments,13,updated_at,TEXT,NN,'',,,,片段记录最近更新时间。
+表,fragment_ingest_rows,1,run_id,TEXT,PK1 · NN,无,,runs.run_id,idx_ingest_rows_run,本轮导入编号，逻辑关联片段库的 runs.run_id。
+表,fragment_ingest_rows,2,row_index,INTEGER,PK2 · NN,无,,,,CSV 数据记录序号，从 0 开始，不含表头。空 SMILES 会跳过，序号可能不连续。
+表,fragment_ingest_rows,3,name,TEXT,NN,'',,,,输入行的显示名，未提供时为空串。
+表,fragment_ingest_rows,4,smiles_input,TEXT,NN,'',,,,CSV 中读取并去掉首尾空白的 SMILES，供核查原始输入。
+表,fragment_ingest_rows,5,smiles,TEXT,NN,'',,,,解析后写入的规范 SMILES。解析失败时可为空串。
+表,fragment_ingest_rows,6,inchi_key,TEXT,NN,'',,,,校验阶段得到的完整 InChIKey。可用来查找已存在的同结构片段，失败时可能为空串。
+表,fragment_ingest_rows,7,fragment_id,TEXT,可空,无,,fragments.fragment_id（可缺失）,,输入指定或导入后解析出的片段 ID。失败、批内重复或跳过的行可能为空或没有对应片段。
+表,fragment_ingest_rows,8,state,TEXT,NN,'RECEIVED',,,idx_ingest_rows_run,当前导入状态。按同一复合主键反复更新，所有状态变化另记在 history_json。
+表,fragment_ingest_rows,9,method,TEXT,NN,'',,,,实际完成的预处理方式，常见 ff、xtb、none。未执行或未成功时可能为空串。
+表,fragment_ingest_rows,10,energy,REAL,可空,无,,,,预处理能量。ff 用 kcal/mol，xtb 用 Hartree（Eh），无可用结果为 NULL。需结合 method 解读。
+表,fragment_ingest_rows,11,error,TEXT,NN,'',,,,失败原因。没有错误时通常为空串。
+表,fragment_ingest_rows,12,history_json,TEXT,NN,'[]',,,,按时间排列的事件数组，每项含 state、at，可附带 reason、duplicate_of_row、error、n_sites 等。
+表,fragment_ingest_rows,13,created_at,TEXT,NN,'',,,,首次登记时间，通常取第一条状态事件时间。
+表,fragment_ingest_rows,14,updated_at,TEXT,NN,'',,,,最近状态更新时间，通常取最后一条事件时间。
+表,products,1,product_id,INTEGER,PK · 自增,无,,,,当前库内的自增节点编号。核心、中间态、终产物共用同一编号序列，跨库不保证相同。
+表,products,2,run_id,TEXT,NN,'',,runs.run_id,idx_products_run_id、ux_products_final_inchi,组装运行编号，逻辑关联产物库的 runs.run_id。
+表,products,3,kind,TEXT,NN,'product',,,idx_products_kind,节点类别。core 为种子核心，arm 为双臂生长中的中间态，product 为终产物记录。
+表,products,4,layer,INTEGER,NN,0,,,idx_products_layer,核心为 0。对称模式记录当前成对生长的层数，普通双臂模式的拼接节点写入目标层数。判断实际进度用 depth_l 和 depth_r。
+表,products,5,depth_l,INTEGER,NN,0,,,,截至当前节点，左臂已经接入的片段层数。
+表,products,6,depth_r,INTEGER,NN,0,,,,截至当前节点，右臂已经接入的片段层数。
+表,products,7,parent_id,INTEGER,FK · 可空,无,products.product_id ON DELETE NO ACTION,,idx_products_parent_id,直接父节点的 product_id。根节点为 NULL，沿此字段可以逆向回到核心。
+表,products,8,fragment_id,TEXT,可空,无,,fragments.fragment_id（可缺失）,idx_products_fragment_id,当前一步新接入的片段 ID。核心和零层终产物通常为 NULL。完整组成要沿父链追溯。
+表,products,9,seed_fragment_ids_json,TEXT,NN,'[]',,数组元素 → fragments.fragment_id,,核心节点的片段 ID 有序数组，重复 ID 表示多个实例。普通臂节点和终产物通常为空数组。
+表,products,10,smiles,TEXT,NN,'',,,idx_products_smiles,该节点的规范 SMILES。终产物可能包含本次枚举得到的 E/Z 标记。
+表,products,11,inchi_key,TEXT,可空,无,,,idx_products_inchi、ux_products_final_inchi,该节点完整 InChIKey。插入时空键存为 SQL NULL，可用 SMILES 作为身份后备。
+表,products,12,molblock,TEXT,NN,'',,,,该节点的三维结构。终产物保存选中的坐标，成功松弛后使用松弛结果。与 SDF 导出的结构相对应。
+表,products,13,formula,TEXT,NN,'',,,idx_products_formula,该节点分子式。
+表,products,14,n_atoms,INTEGER,NN,0,,,,该节点原子总数，包含显式氢。
+表,products,15,n_heavy_atoms,INTEGER,NN,0,,,,该节点重原子数。
+表,products,16,exact_mass,REAL,NN,0.0,,,,RDKit ExactMolWt 计算的精确分子质量，单位 Da。
+表,products,17,mw,REAL,NN,0.0,,,,RDKit MolWt 计算的平均相对分子质量，对应摩尔质量的数值（g/mol）。
+表,products,18,bond_type,INTEGER,NN,1,,,,本步新键的键级，1 为单键，2 为双键。核心可记录内部连接键级，无单个连接时可为 0。多条连接见评估明细。
+表,products,19,site_parent_atom,INTEGER,可空,无,,,,成键前，在父节点 MolBlock 中参与本次连接的重原子序号。
+表,products,20,site_parent_h,INTEGER,可空,无,,,,成键前，父节点位点的代表氢原子序号。双键时这里只记一个代表氢。
+表,products,21,site_fragment_atom,INTEGER,可空,无,,,,成键前，新接片段在 fragments.molblock 中的连接重原子序号。
+表,products,22,site_fragment_h,INTEGER,可空,无,,,,成键前，新接片段位点的代表氢原子序号。
+表,products,23,side,TEXT,NN,'',,,,本次生长的一侧，L 为左臂，R 为右臂，核心及没有生长步骤的节点通常为空串。
+表,products,24,atom_sources_json,TEXT,NN,'[]',,每段首项 → fragments.fragment_id,,当前节点原子来源的游程编码数组，按节点原子顺序展开，可回溯片段及其原始原子。
+表,products,25,open_sites_json,TEXT,NN,'[]',,,,"当前节点保存的开放位点数组。每项为 [重原子序号, 代表氢序号, 侧别]，按当前 MolBlock 编号。终产物通常为空数组。"
+表,products,26,seed_json,TEXT,NN,'',,,,核心构建配方或额外回放信息。终产物可含 double_stereo。无附加信息时可以是空串。
+表,products,27,status,TEXT,NN,'',,,idx_products_status,节点状态。核心通常为 core，未评估的臂为 intermediate。已评分节点可为 pass、warn、reject。筛选终产物时还要限定 kind。
+表,products,28,score_total,REAL,NN,0.0,,,idx_products_score_total,综合评分，通常为 0 到 1。未评分也可写入 0，应结合 assessment_json 判断。
+表,products,29,assessment_json,TEXT,NN,'',,,,评估结果对象，含 scores、metrics、flags、hard_failures、details 等。未评分时通常为空串。
+表,products,30,created_at,TEXT,NN,'',,,,节点创建时间。
+表,products,31,updated_at,TEXT,NN,'',,,,节点最近更新时间。
+表,conformers,1,product_id,INTEGER,PK1 · NN · FK,无,products.product_id ON DELETE CASCADE,,,所属装配节点的 products.product_id，程序为需要保存候选信息的终产物写入。
+表,conformers,2,ordinal,INTEGER,PK2 · NN,无,,,,同一节点内按选择顺序从 0 编号。0 对应被选中的候选输入几何。
+表,conformers,3,route_json,TEXT,NN,无,,,,候选路径对象，可含 route、parent_product_id、fragment_id、各连接位点、junctions、sources_rle、seed_json 和 assessment。
+表,conformers,4,molblock,TEXT,NN,无,,,,候选在本次评估松弛之前的三维坐标。获取最终选中坐标请读 products.molblock。
+表,conformers,5,status,TEXT,NN,无,,,,该候选的评估状态，通常为 pass、warn 或 reject。
+表,conformers,6,score_total,REAL,NN,无,,,,该候选自己的综合评分。
+视图,molecules,1,identity,TEXT,计算列,不适用,,来自 products.inchi_key 或 products.smiles,,分组键。先用非空 InChIKey，否则用非空 SMILES。两者都缺失的终产物不参与汇总。
+视图,molecules,2,inchi_key,TEXT,计算列,不适用,,,,组内 MIN(inchi_key)。只有 SMILES 可用时可能为 NULL。
+视图,molecules,3,representative_smiles,TEXT,计算列,不适用,,,,组内 MIN(smiles)，按文本顺序选取，和评分高低无关。
+视图,molecules,4,n_records,INTEGER,计算列,不适用,,,,该身份在所有运行中保存的终产物记录总数，包含已入库的 reject。
+视图,molecules,5,n_runs,INTEGER,计算列,不适用,,,,这些记录涉及的不同 run_id 数。
+视图,molecules,6,accepted_records,INTEGER,计算列,不适用,,,,组内 status 不为 reject 的记录数，正常流程对应 pass 加 warn。
+视图,molecules,7,rejected_records,INTEGER,计算列,不适用,,,,组内 status 为 reject 的记录数，只统计实际入库的拒绝记录。

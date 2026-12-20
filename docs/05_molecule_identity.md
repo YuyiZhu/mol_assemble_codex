@@ -146,9 +146,9 @@
 
 ### 6.1 数据库现状
 
-- `products.inchi_key`：`kind='product'` 上的**部分唯一索引**，跨 run 去重；
-- `products.smiles`：canonical isomeric SMILES，新增普通索引用于兜底查询；
-- 中间态（`kind='arm'`）不参与全局 InChIKey 唯一约束，运行内用 `(InChIKey, 开放位点签名)` 去重（原因：同一中间分子不同剩余位点代表不同延伸分支）。
+- Schema v3 的部分唯一索引约束同一次运行中的 `(run_id, inchi_key)`，只覆盖 `kind='product' AND status <> 'reject'`。核心和中间态不受该约束。
+- `products.inchi_key` 和 `products.smiles` 各有一个普通索引。缺失 InChIKey 时使用规范 SMILES 查询。
+- 跨运行查重由 `assembly.dedupe_against_db` 控制。按身份汇总可查 `molecules` 视图。详见 [索引与去重范围](07_database.md#indexes)。
 
 ### 6.2 `identity.py` / `identify` 命令
 
@@ -175,10 +175,10 @@ python3 -m molassembly.cli identify --smiles "C[C@H](N)C(=O)O" \
 ## 7. 限制与后续优化
 
 1. **互变异构**：默认 InChIKey 不合并酮/烯醇等互变异构体；如需合并请在入库前用 `TautomerEnumerator.Canonicalize()`（本项目 `tautomer` 模式已提供）。
-2. **构象**：InChIKey 不区分构象，同一分子的构象库需要额外键（如 `inchi_key + 能量/构象编号`）。
+2. **构象**由 [conformers](07_database.md#conformers) 的 `(product_id, ordinal)` 区分，同一分子不同构象可以共享 InChIKey。
 3. **未指定手性**：图表示未指定手性的产物在 InChIKey 中也是"未指定"；若要枚举立体异构体，需要在拼接/生成阶段显式指定并生成多个立体异构体。
 4. **盐/多组分/混合物**：InChI 会给出多组分 InChI；本项目面向单分子产物，片段导入时建议清洗盐/溶剂。
-5. **多合成路线**：同一最终分子的多条拼接路线在当前唯一索引下只保留首条；如需保留全部路线，建议新增 `product_routes` 表（去重键仍为 InChIKey，路线单独累积）。
+5. **多条装配路径**在同批候选中参与择优，`conformers.route_json` 可保留候选来源。受搜索与构象上限影响，数据库不会保留每次尝试。
 6. **跨版本一致性**：RDKit/InChI 版本升级可能改变规范化结果；如要长期归档，请同时存完整 InChI 文本与版本号。
 
 ---

@@ -103,14 +103,14 @@ products 表 → ProductExporter → SDF / CSV / PNG
 
 ## 6. 数据库
 
-SQLite（WAL，schema v2）四张业务表：
+SQLite 使用 WAL 和 Schema v3。片段库与产物库共用五张表和一个视图。
 
-- `runs`：一次运行的配置与统计；
-- `fragments`：片段 3D 结构、位点；
-- `products`：core/arm/product 节点、组合树、molblock、评估；
-- `fragment_ingest_rows`：CSV 导入状态。
+- `runs` 保存一次导入或一次组装的配置和统计。
+- `fragments` 保存三维片段及其有序位点，`fragment_ingest_rows` 记录 CSV 逐行导入历史。
+- `products` 用 `parent_id` 连接核心、中间态和终产物，`conformers` 保存候选构象与路径。
+- `molecules` 视图按分子身份汇总跨运行的终产物记录。
 
-详细列定义见 README“数据库结构”或代码 `src/molassembly/db.py`。
+详见 [关系图、字段字典与查询示例](07_database.md) 和 [数据库实现](../src/molassembly/db.py)。
 
 ## 7. 扩展点
 

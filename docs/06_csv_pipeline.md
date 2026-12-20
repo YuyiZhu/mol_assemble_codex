@@ -249,7 +249,7 @@ python3 -m molassembly.cli export --db out/m.db --format sdf --out out/products.
 
 ## 7. 数据库新增
 
-Schema 版本 v2 新增表（`create=True` 时自动幂等升级，旧库无需手工迁移）：
+Schema v2 引入了下列导入记录表，v3 保留其字段。参阅 [逐行导入字段说明](07_database.md#ingest) 和 [旧库升级说明](07_database.md#migration)。以下简写只列字段和主键。
 
 ```sql
 CREATE TABLE fragment_ingest_rows (
